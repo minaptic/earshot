@@ -138,7 +138,7 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     }
 
     out->peak_hz = best_freq;
-    out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_energy * 0.05 + 1e-12)));
+    out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_energy * 0.01 + 1e-12)));
     out->rms = rms;
     out->crest = (rms > 1e-5f) ? (peak_abs / rms) : 1.0f;
     out->hf_ratio = (float)(hf_energy / total_energy);
