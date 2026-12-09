@@ -57,14 +57,15 @@ fun EarShotApp(vm: EarShotViewModel = viewModel()) {
                         fontWeight = FontWeight.SemiBold
                     )
                     Text("Mic: ${if (ui.status.micReady) "Ready" else "Not Detected (Sim Mode)"}")
-                    Text("Peak: ${ui.status.lastFreqHz} Hz  |  SNR: ${"%.1f".format(ui.status.lastSnrDb)} dB")
-                    if (ui.status.smokeAlarm || ui.status.coAlarm) {
+                    Text("Peak: ${ui.status.lastFreqHz} Hz  |  SNR: ${"%.1f".format(ui.status.lastSnrDb)} dB  |  Floor: ${"%.0f".format(ui.status.noiseFloorDbfs)} dBFS")
+                    Text("Doorbell: ${if (ui.status.doorbell) "RINGING" else "${ui.status.doorbellCount} hits"}  |  Water: ${if (ui.status.waterRunning) "RUNNING" else "Quiet"}  |  Bark: ${if (ui.status.barkAlert) "ACTIVE" else "${ui.status.barkCount}"}")
+                    if (ui.status.smokeAlarm || ui.status.coAlarm || ui.status.glassBreak || ui.status.waterRunning) {
                         Text(
-                            "ALARM: ${if (ui.status.smokeAlarm) "SMOKE " else ""}${if (ui.status.coAlarm) "CO" else ""}",
+                            "ALERT: ${if (ui.status.smokeAlarm) "SMOKE " else ""}${if (ui.status.coAlarm) "CO " else ""}${if (ui.status.glassBreak) "GLASS " else ""}${if (ui.status.waterRunning) "WATER" else ""}",
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Bold
                         )
-                        Button(onClick = { vm.clearAlarms() }) { Text("Clear Alarms") }
+                        Button(onClick = { vm.clearAlarms() }) { Text("Clear Alerts") }
                     }
                 }
             }

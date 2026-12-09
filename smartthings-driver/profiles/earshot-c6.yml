@@ -28,3 +28,18 @@ components:
     capabilities:
       - id: occupancySensor
         version: 1
+  - id: doorbell
+    label: Doorbell Chime
+    capabilities:
+      - id: occupancySensor
+        version: 1
+  - id: water
+    label: Running Water
+    capabilities:
+      - id: occupancySensor
+        version: 1
+  - id: bark
+    label: Dog Bark
+    capabilities:
+      - id: occupancySensor
+        version: 1

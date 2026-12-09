@@ -12,8 +12,9 @@ struct ContentView: View {
                     Text(vm.connected ? "Connected (\(vm.status.radioMode.uppercased()))" : "Disconnected")
                     Text("Mic: \(vm.status.micReady ? "Ready" : "Simulated")")
                     Text("Peak: \(vm.status.lastFreqHz) Hz • SNR: \(String(format: "%.1f", vm.status.lastSnrDb)) dB")
-                    if vm.status.smokeAlarm || vm.status.coAlarm {
-                        Button("Clear Active Alarm", role: .destructive) {
+                    Text("Doorbell: \(vm.status.doorbell ? "RINGING" : "\(vm.status.doorbellCount)") • Water: \(vm.status.waterRunning ? "RUNNING" : "Quiet") • Bark: \(vm.status.barkAlert ? "ACTIVE" : "\(vm.status.barkCount)")")
+                    if vm.status.smokeAlarm || vm.status.coAlarm || vm.status.glassBreak || vm.status.waterRunning {
+                        Button("Clear Active Alert", role: .destructive) {
                             Task { await vm.clearAlarms() }
                         }
                     }

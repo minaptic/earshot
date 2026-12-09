@@ -30,10 +30,17 @@ struct EarShotStatus: Codable, Equatable {
     var micReady: Bool = false
     var smokeAlarm: Bool = false
     var coAlarm: Bool = false
+    var glassBreak: Bool = false
+    var doorbell: Bool = false
+    var waterRunning: Bool = false
+    var barkAlert: Bool = false
+    var doorbellCount: Int = 0
+    var barkCount: Int = 0
     var learning: Bool = false
     var learningSlot: Int = -1
     var lastFreqHz: Int = 0
     var lastSnrDb: Double = 0.0
+    var noiseFloorDbfs: Double = -48.0
     var sensitivity: Int = 6
     var slots: [EarShotSlot] = []
 
@@ -46,8 +53,15 @@ struct EarShotStatus: Codable, Equatable {
         case micReady = "mic_ready"
         case smokeAlarm = "smoke_alarm"
         case coAlarm = "co_alarm"
+        case glassBreak = "glass_break"
+        case doorbell = "doorbell"
+        case waterRunning = "water_running"
+        case barkAlert = "bark_alert"
+        case doorbellCount = "doorbell_count"
+        case barkCount = "bark_count"
         case learningSlot = "learning_slot"
         case lastFreqHz = "last_freq_hz"
         case lastSnrDb = "last_snr_db"
+        case noiseFloorDbfs = "noise_floor_dbfs"
     }
 }

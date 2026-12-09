@@ -65,10 +65,17 @@ class EarShotRegressionTest {
                               "mic_ready": true,
                               "smoke_alarm": false,
                               "co_alarm": false,
+                              "glass_break": true,
+                              "doorbell": true,
+                              "water_running": false,
+                              "bark_alert": false,
+                              "doorbell_count": 3,
+                              "bark_count": 1,
                               "learning": true,
                               "learning_slot": 0,
                               "last_freq_hz": 3100,
                               "last_snr_db": 18.5,
+                              "noise_floor_dbfs": -52.0,
                               "sensitivity": 7,
                               "slots": [
                                 {"slot": 0, "enabled": true, "name": "Dryer", "target_hz": 3100, "min_pulse_ms": 80, "trigger_count": 2, "active": false}
@@ -107,6 +114,9 @@ class EarShotRegressionTest {
         assertEquals("earshot", st.deviceType)
         assertTrue(st.micReady)
         assertTrue(st.learning)
+        assertTrue(st.glassBreak)
+        assertTrue(st.doorbell)
+        assertEquals(3, st.doorbellCount)
         assertEquals(3100, st.lastFreqHz)
         assertEquals(1, st.slots.size)
         assertEquals("Dryer", st.slots[0].name)

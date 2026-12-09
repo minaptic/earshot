@@ -76,10 +76,17 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "mic_ready", st.mic_ready);
     cJSON_AddBoolToObject(root, "smoke_alarm", st.smoke_alarm);
     cJSON_AddBoolToObject(root, "co_alarm", st.co_alarm);
+    cJSON_AddBoolToObject(root, "glass_break", st.glass_break);
+    cJSON_AddBoolToObject(root, "doorbell", st.doorbell);
+    cJSON_AddBoolToObject(root, "water_running", st.water_running);
+    cJSON_AddBoolToObject(root, "bark_alert", st.bark_alert);
+    cJSON_AddNumberToObject(root, "doorbell_count", st.doorbell_count);
+    cJSON_AddNumberToObject(root, "bark_count", st.bark_count);
     cJSON_AddBoolToObject(root, "learning", st.learning);
     cJSON_AddNumberToObject(root, "learning_slot", st.learning_slot);
     cJSON_AddNumberToObject(root, "last_freq_hz", st.last_freq_hz);
     cJSON_AddNumberToObject(root, "last_snr_db", st.last_snr_db);
+    cJSON_AddNumberToObject(root, "noise_floor_dbfs", st.noise_floor_dbfs);
     cJSON_AddNumberToObject(root, "sensitivity", st.sensitivity);
 
     cJSON *slots = cJSON_CreateArray();

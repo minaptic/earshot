@@ -7,6 +7,9 @@ local function component_to_endpoint(device, component_id)
   if component_id == "slot2" then return 3 end
   if component_id == "slot3" then return 4 end
   if component_id == "slot4" then return 5 end
+  if component_id == "doorbell" then return 6 end
+  if component_id == "water" then return 7 end
+  if component_id == "bark" then return 8 end
   return 1
 end
 
@@ -15,6 +18,9 @@ local function endpoint_to_component(device, ep)
   if ep == 3 then return "slot2" end
   if ep == 4 then return "slot3" end
   if ep == 5 then return "slot4" end
+  if ep == 6 then return "doorbell" end
+  if ep == 7 then return "water" end
+  if ep == 8 then return "bark" end
   return "main"
 end
 

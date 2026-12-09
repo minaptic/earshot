@@ -23,6 +23,10 @@ static uint8_t  s_sensitivity = 6;
 static uint16_t s_last_freq_hz = 0;
 static uint8_t  s_smoke_alarm = 0;
 static uint8_t  s_co_alarm = 0;
+static uint8_t  s_glass_break = 0;
+static uint8_t  s_doorbell = 0;
+static uint8_t  s_water_running = 0;
+static uint8_t  s_bark_alert = 0;
 
 static void xiao_c6_antenna_init(void)
 {
@@ -138,6 +142,10 @@ static void zigbee_task(void *pvParameters)
     esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_LAST_FREQ_HZ, ESP_ZB_ZCL_ATTR_TYPE_U16, ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_last_freq_hz);
     esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_SMOKE_ALARM,  ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_smoke_alarm);
     esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_CO_ALARM,     ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_co_alarm);
+    esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_GLASS_BREAK,  ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_glass_break);
+    esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_DOORBELL,     ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_doorbell);
+    esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_WATER_RUNNING,ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_water_running);
+    esp_zb_custom_cluster_add_custom_attr(cfg_cluster, ZB_ATTR_BARK_ALERT,   ESP_ZB_ZCL_ATTR_TYPE_U8,  ESP_ZB_ZCL_ATTR_ACCESS_READ_ONLY | ESP_ZB_ZCL_ATTR_ACCESS_REPORTING, &s_bark_alert);
     esp_zb_cluster_list_add_custom_cluster(ep1_clusters, cfg_cluster, ESP_ZB_ZCL_CLUSTER_SERVER_ROLE);
 
     esp_zb_endpoint_config_t ep1_info = {
@@ -148,8 +156,9 @@ static void zigbee_task(void *pvParameters)
     };
     esp_zb_ep_list_add_ep(ep_list, ep1_clusters, ep1_info);
 
-    /* EP 2..5: Virtual Occupancy/Trigger Sensors for Learned Appliance Slots 0..3 */
-    for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
+    /* EP 2..5: Virtual Occupancy Sensors for Learned Appliance Slots 0..3
+     * EP 6: Doorbell Chime, EP 7: Running Water, EP 8: Dog Bark */
+    for (int i = 0; i < EARSHOT_MAX_SLOTS + 3; i++) {
         esp_zb_cluster_list_t *slot_clusters = esp_zb_zcl_cluster_list_create();
         esp_zb_occupancy_sensing_cluster_cfg_t occ_cfg = {
             .occupancy = 0,
@@ -187,12 +196,13 @@ esp_err_t zigbee_node_init(void)
     return ESP_OK;
 }
 
-void zigbee_node_report_alarm(bool smoke, bool co)
+void zigbee_node_report_alarm(bool smoke, bool co, bool glass_break)
 {
     if (!s_zb_ready) return;
     s_smoke_alarm = smoke ? 1 : 0;
     s_co_alarm = co ? 1 : 0;
-    uint16_t zone_status = (smoke || co) ? 0x0001 : 0x0000;
+    s_glass_break = glass_break ? 1 : 0;
+    uint16_t zone_status = (smoke || co || glass_break) ? 0x0001 : 0x0000;
 
     esp_zb_lock_acquire(portMAX_DELAY);
     esp_zb_zcl_set_attribute_val(ZB_EP_ALARM, ESP_ZB_ZCL_CLUSTER_ID_IAS_ZONE,
@@ -201,6 +211,25 @@ void zigbee_node_report_alarm(bool smoke, bool co)
         ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ZB_ATTR_SMOKE_ALARM, &s_smoke_alarm, false);
     esp_zb_zcl_set_attribute_val(ZB_EP_ALARM, ZB_CLUSTER_EARSHOT_CFG,
         ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ZB_ATTR_CO_ALARM, &s_co_alarm, false);
+    esp_zb_zcl_set_attribute_val(ZB_EP_ALARM, ZB_CLUSTER_EARSHOT_CFG,
+        ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ZB_ATTR_GLASS_BREAK, &s_glass_break, false);
+    esp_zb_lock_release();
+}
+
+void zigbee_node_report_events(bool doorbell, bool water_running, bool bark_alert)
+{
+    if (!s_zb_ready) return;
+    s_doorbell = doorbell ? 1 : 0;
+    s_water_running = water_running ? 1 : 0;
+    s_bark_alert = bark_alert ? 1 : 0;
+
+    esp_zb_lock_acquire(portMAX_DELAY);
+    esp_zb_zcl_set_attribute_val(ZB_EP_DOORBELL, ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING,
+        ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ESP_ZB_ZCL_ATTR_OCCUPANCY_SENSING_OCCUPANCY_ID, &s_doorbell, false);
+    esp_zb_zcl_set_attribute_val(ZB_EP_WATER, ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING,
+        ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ESP_ZB_ZCL_ATTR_OCCUPANCY_SENSING_OCCUPANCY_ID, &s_water_running, false);
+    esp_zb_zcl_set_attribute_val(ZB_EP_BARK, ESP_ZB_ZCL_CLUSTER_ID_OCCUPANCY_SENSING,
+        ESP_ZB_ZCL_CLUSTER_SERVER_ROLE, ESP_ZB_ZCL_ATTR_OCCUPANCY_SENSING_OCCUPANCY_ID, &s_bark_alert, false);
     esp_zb_lock_release();
 }
 

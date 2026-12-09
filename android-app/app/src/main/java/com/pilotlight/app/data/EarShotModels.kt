@@ -21,10 +21,17 @@ data class EarShotStatus(
     val micReady: Boolean = false,
     val smokeAlarm: Boolean = false,
     val coAlarm: Boolean = false,
+    val glassBreak: Boolean = false,
+    val doorbell: Boolean = false,
+    val waterRunning: Boolean = false,
+    val barkAlert: Boolean = false,
+    val doorbellCount: Int = 0,
+    val barkCount: Int = 0,
     val learning: Boolean = false,
     val learningSlot: Int = -1,
     val lastFreqHz: Int = 0,
     val lastSnrDb: Float = 0f,
+    val noiseFloorDbfs: Float = -48f,
     val sensitivity: Int = 6,
     val slots: List<EarShotSlot> = emptyList()
 )

@@ -41,10 +41,17 @@ class EarShotApiClient {
                 micReady = json.optBoolean("mic_ready", false),
                 smokeAlarm = json.optBoolean("smoke_alarm", false),
                 coAlarm = json.optBoolean("co_alarm", false),
+                glassBreak = json.optBoolean("glass_break", false),
+                doorbell = json.optBoolean("doorbell", false),
+                waterRunning = json.optBoolean("water_running", false),
+                barkAlert = json.optBoolean("bark_alert", false),
+                doorbellCount = json.optInt("doorbell_count", 0),
+                barkCount = json.optInt("bark_count", 0),
                 learning = json.optBoolean("learning", false),
                 learningSlot = json.optInt("learning_slot", -1),
                 lastFreqHz = json.optInt("last_freq_hz", 0),
                 lastSnrDb = json.optDouble("last_snr_db", 0.0).toFloat(),
+                noiseFloorDbfs = json.optDouble("noise_floor_dbfs", -48.0).toFloat(),
                 sensitivity = json.optInt("sensitivity", 6),
                 slots = slots
             )

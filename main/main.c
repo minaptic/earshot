@@ -24,12 +24,23 @@ static const char *TAG = "EARSHOT_MAIN";
 
 static radio_mode_t s_radio_mode = RADIO_MODE_ZIGBEE;
 
-static void on_alarm(bool smoke, bool co)
+static void on_alarm(bool smoke, bool co, bool glass_break)
 {
-    ESP_LOGW(TAG, "ALARM EVENT: smoke=%d co=%d", smoke, co);
-    status_led_set_state((smoke || co) ? LED_STATE_ALARM : LED_STATE_IDLE);
+    ESP_LOGW(TAG, "ALARM EVENT: smoke=%d co=%d glass=%d", smoke, co, glass_break);
+    status_led_set_state((smoke || co || glass_break) ? LED_STATE_ALARM : LED_STATE_IDLE);
     if (s_radio_mode == RADIO_MODE_ZIGBEE) {
-        zigbee_node_report_alarm(smoke, co);
+        zigbee_node_report_alarm(smoke, co, glass_break);
+    }
+}
+
+static void on_acoustic_event(bool doorbell, bool water_running, bool bark_alert)
+{
+    ESP_LOGI(TAG, "EVENT: doorbell=%d water=%d bark=%d", doorbell, water_running, bark_alert);
+    if (doorbell || bark_alert) {
+        status_led_set_state(LED_STATE_APPLIANCE_HIT);
+    }
+    if (s_radio_mode == RADIO_MODE_ZIGBEE) {
+        zigbee_node_report_events(doorbell, water_running, bark_alert);
     }
 }
 
@@ -60,7 +71,7 @@ static void on_button_short(void)
 {
     audio_dsp_state_t st = {0};
     audio_dsp_get_state(&st);
-    if (st.smoke_alarm || st.co_alarm) {
+    if (st.smoke_alarm || st.co_alarm || st.glass_break || st.water_running) {
         audio_dsp_clear_alarms();
         return;
     }
@@ -106,7 +117,7 @@ void app_main(void)
     ESP_ERROR_CHECK(status_led_init(PIN_STATUS_RGB, PIN_BUTTON, PIN_BUZZER_PWM,
                                     on_button_short, on_button_long));
     audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD,
-                   on_alarm, on_slot_trigger, on_learn_result);
+                   on_alarm, on_slot_trigger, on_learn_result, on_acoustic_event);
 
     s_radio_mode = radio_mode_get();
     ESP_LOGI(TAG, "EarShot booting in %s mode", radio_mode_to_str(s_radio_mode));
