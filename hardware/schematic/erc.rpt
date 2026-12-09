@@ -1,0 +1,57 @@
+ERC report (2026-12-09T10:04:36-0500, Encoding UTF8)
+Report includes: Errors, Warnings
+
+***** Sheet /
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(50.80 mm, 93.98 mm): Symbol #PWR03 [+3V3]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(50.80 mm, 104.14 mm): Symbol #PWR04 [GND]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'earshot'
+    ; warning
+    @(71.12 mm, 101.60 mm): Symbol MK1 [INMP441_MOD]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(58.42 mm, 142.24 mm): Symbol #PWR05 [+3V3]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(58.42 mm, 147.32 mm): Symbol #PWR06 [GND]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'Connector_Generic'
+    ; warning
+    @(71.12 mm, 144.78 mm): Symbol J1 [Conn_01x03]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'earshot'
+    ; warning
+    @(152.40 mm, 101.60 mm): Symbol U1 [XIAO_ESP32C6]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(180.34 mm, 91.44 mm): Symbol #PWR01 [+3V3]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(180.34 mm, 96.52 mm): Symbol #PWR02 [GND]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(180.34 mm, 96.52 mm): Symbol #FLG02 [PWR_FLAG]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'Switch'
+    ; warning
+    @(215.90 mm, 96.52 mm): Symbol SW1 [SW_Push]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(205.74 mm, 121.92 mm): Symbol #PWR08 [GND]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'Device'
+    ; warning
+    @(215.90 mm, 119.38 mm): Symbol BZ1 [Buzzer]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(228.60 mm, 96.52 mm): Symbol #PWR07 [GND]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(215.90 mm, 137.16 mm): Symbol #PWR09 [+3V3]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'Device'
+    ; warning
+    @(215.90 mm, 144.78 mm): Symbol C1 [C]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'power'
+    ; warning
+    @(215.90 mm, 152.40 mm): Symbol #PWR10 [GND]
+
+ ** ERC messages: 17  Errors 0  Warnings 17

@@ -1,0 +1,10 @@
+build/
+sdkconfig
+sdkconfig.old
+.vscode/
+*.swp
+managed_components/
+android-app/.kotlin/
+android-app/.gradle/
+android-app/app/build/
+**/__pycache__/

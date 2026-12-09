@@ -1,0 +1,4 @@
+name: 'EarShot'
+packageKey: 'earshot-c6'
+permissions:
+  zigbee: {}

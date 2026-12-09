@@ -1,0 +1,200 @@
+#include "status_led.h"
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "driver/rmt_tx.h"
+#include "esp_attr.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+
+static const char *TAG = "STATUS_LED";
+
+#define BUZZER_LEDC_MODE    LEDC_LOW_SPEED_MODE
+#define BUZZER_LEDC_TIMER   LEDC_TIMER_0
+#define BUZZER_LEDC_CHAN    LEDC_CHANNEL_0
+
+static int s_btn_gpio = -1;
+static int s_buzzer_gpio = -1;
+static button_short_cb_t s_short_cb = NULL;
+static button_long_cb_t s_long_cb = NULL;
+static QueueHandle_t s_btn_q = NULL;
+
+static rmt_channel_handle_t s_rmt_chan = NULL;
+static rmt_encoder_handle_t s_bytes_enc = NULL;
+static volatile earshot_led_state_t s_state = LED_STATE_IDLE;
+static volatile uint32_t s_flash_until_tick = 0;
+
+static esp_err_t ws2812_init(int gpio_num)
+{
+    rmt_tx_channel_config_t tx_cfg = {
+        .clk_src = RMT_CLK_SRC_DEFAULT,
+        .gpio_num = gpio_num,
+        .mem_block_symbols = 64,
+        .resolution_hz = 10000000, /* 10 MHz -> 100 ns per tick */
+        .trans_queue_depth = 4,
+    };
+    esp_err_t err = rmt_new_tx_channel(&tx_cfg, &s_rmt_chan);
+    if (err != ESP_OK) return err;
+
+    rmt_bytes_encoder_config_t enc_cfg = {
+        .bit0 = { .level0 = 1, .duration0 = 3, .level1 = 0, .duration1 = 9 },
+        .bit1 = { .level0 = 1, .duration0 = 9, .level1 = 0, .duration1 = 3 },
+        .flags.msb_first = 1,
+    };
+    err = rmt_new_bytes_encoder(&enc_cfg, &s_bytes_enc);
+    if (err != ESP_OK) return err;
+
+    return rmt_enable(s_rmt_chan);
+}
+
+void status_led_set_rgb(uint8_t r, uint8_t g, uint8_t b)
+{
+    if (!s_rmt_chan || !s_bytes_enc) return;
+    uint8_t grb[3] = { g, r, b };
+    rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
+    if (rmt_transmit(s_rmt_chan, s_bytes_enc, grb, sizeof(grb), &tx_cfg) == ESP_OK) {
+        rmt_tx_wait_all_done(s_rmt_chan, 50);
+    }
+}
+
+void status_led_chime(uint32_t freq_hz, uint32_t duration_ms)
+{
+    if (s_buzzer_gpio < 0 || freq_hz == 0) return;
+    ledc_set_freq(BUZZER_LEDC_MODE, BUZZER_LEDC_TIMER, freq_hz);
+    ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, 256);
+    ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
+    vTaskDelay(pdMS_TO_TICKS(duration_ms));
+    ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, 0);
+    ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
+}
+
+void status_led_set_state(earshot_led_state_t state)
+{
+    s_state = state;
+    if (state == LED_STATE_LEARN_OK || state == LED_STATE_APPLIANCE_HIT) {
+        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(2000);
+    }
+}
+
+static void led_anim_task(void *arg)
+{
+    uint32_t step = 0;
+    while (1) {
+        earshot_led_state_t st = s_state;
+        if ((st == LED_STATE_LEARN_OK || st == LED_STATE_APPLIANCE_HIT) &&
+            (int32_t)(xTaskGetTickCount() - s_flash_until_tick) >= 0) {
+            s_state = LED_STATE_IDLE;
+            st = LED_STATE_IDLE;
+        }
+
+        switch (st) {
+        case LED_STATE_IDLE:
+            status_led_set_rgb(0, 6, 2); /* Subtle heartbeat dim teal */
+            vTaskDelay(pdMS_TO_TICKS(250));
+            break;
+        case LED_STATE_PAIRING:
+            status_led_set_rgb(0, (step % 2) ? 40 : 8, (step % 2) ? 60 : 12);
+            vTaskDelay(pdMS_TO_TICKS(250));
+            break;
+        case LED_STATE_LEARNING:
+            status_led_set_rgb((step % 2) ? 80 : 16, (step % 2) ? 40 : 8, 0);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            break;
+        case LED_STATE_LEARN_OK:
+            status_led_set_rgb(0, (step % 2) ? 90 : 0, 0);
+            vTaskDelay(pdMS_TO_TICKS(150));
+            break;
+        case LED_STATE_APPLIANCE_HIT:
+            status_led_set_rgb(0, (step % 2) ? 80 : 0, (step % 2) ? 90 : 0);
+            vTaskDelay(pdMS_TO_TICKS(150));
+            break;
+        case LED_STATE_ALARM:
+            status_led_set_rgb((step % 2) ? 140 : 0, 0, 0);
+            vTaskDelay(pdMS_TO_TICKS(120));
+            break;
+        }
+        step++;
+    }
+}
+
+static void IRAM_ATTR btn_isr(void *arg)
+{
+    uint32_t ev = 1;
+    xQueueSendFromISR(s_btn_q, &ev, NULL);
+}
+
+static void button_task(void *arg)
+{
+    uint32_t ev;
+    while (1) {
+        if (xQueueReceive(s_btn_q, &ev, portMAX_DELAY)) {
+            vTaskDelay(pdMS_TO_TICKS(35)); /* Debounce */
+            if (gpio_get_level(s_btn_gpio) != 0) continue;
+
+            uint32_t held_ms = 0;
+            bool long_fired = false;
+            while (gpio_get_level(s_btn_gpio) == 0) {
+                vTaskDelay(pdMS_TO_TICKS(50));
+                held_ms += 50;
+                if (held_ms >= 5000 && !long_fired) {
+                    long_fired = true;
+                    ESP_LOGW(TAG, "5s button hold -> factory reset");
+                    if (s_long_cb) s_long_cb();
+                }
+            }
+            if (!long_fired && s_short_cb) {
+                s_short_cb();
+            }
+        }
+    }
+}
+
+esp_err_t status_led_init(int rgb_gpio, int btn_gpio, int buzzer_gpio,
+                          button_short_cb_t short_cb, button_long_cb_t long_cb)
+{
+    s_btn_gpio = btn_gpio;
+    s_buzzer_gpio = buzzer_gpio;
+    s_short_cb = short_cb;
+    s_long_cb = long_cb;
+
+    ESP_ERROR_CHECK(ws2812_init(rgb_gpio));
+    status_led_set_rgb(0, 0, 0);
+
+    if (buzzer_gpio >= 0) {
+        ledc_timer_config_t tcfg = {
+            .speed_mode = BUZZER_LEDC_MODE,
+            .duty_resolution = LEDC_TIMER_10_BIT,
+            .timer_num = BUZZER_LEDC_TIMER,
+            .freq_hz = 2400,
+            .clk_cfg = LEDC_AUTO_CLK,
+        };
+        ledc_timer_config(&tcfg);
+        ledc_channel_config_t ccfg = {
+            .gpio_num = buzzer_gpio,
+            .speed_mode = BUZZER_LEDC_MODE,
+            .channel = BUZZER_LEDC_CHAN,
+            .timer_sel = BUZZER_LEDC_TIMER,
+            .duty = 0,
+            .hpoint = 0,
+        };
+        ledc_channel_config(&ccfg);
+    }
+
+    s_btn_q = xQueueCreate(4, sizeof(uint32_t));
+    gpio_config_t bcfg = {
+        .pin_bit_mask = (1ULL << btn_gpio),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_NEGEDGE,
+    };
+    gpio_config(&bcfg);
+    gpio_isr_handler_add(btn_gpio, btn_isr, NULL);
+
+    xTaskCreate(led_anim_task, "led_anim", 2048, NULL, 3, NULL);
+    xTaskCreate(button_task, "btn_task", 3072, NULL, 5, NULL);
+    ESP_LOGI(TAG, "Status LED (GPIO%d), Button (GPIO%d), Buzzer (GPIO%d) ready",
+             rgb_gpio, btn_gpio, buzzer_gpio);
+    return ESP_OK;
+}

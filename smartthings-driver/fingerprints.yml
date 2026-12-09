@@ -1,0 +1,6 @@
+zigbeeManufacturer:
+  - id: "DIY/EarShot-C6"
+    deviceLabel: EarShot Acoustic Bridge
+    manufacturer: DIY
+    model: EarShot-C6
+    deviceProfileName: earshot-c6

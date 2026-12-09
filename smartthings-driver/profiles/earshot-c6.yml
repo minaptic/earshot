@@ -1,0 +1,30 @@
+name: earshot-c6
+components:
+  - id: main
+    capabilities:
+      - id: smokeDetector
+        version: 1
+      - id: carbonMonoxideDetector
+        version: 1
+    categories:
+      - name: SmokeDetector
+  - id: slot1
+    label: Appliance 1
+    capabilities:
+      - id: occupancySensor
+        version: 1
+  - id: slot2
+    label: Appliance 2
+    capabilities:
+      - id: occupancySensor
+        version: 1
+  - id: slot3
+    label: Appliance 3
+    capabilities:
+      - id: occupancySensor
+        version: 1
+  - id: slot4
+    label: Appliance 4
+    capabilities:
+      - id: occupancySensor
+        version: 1

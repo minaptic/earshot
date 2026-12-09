@@ -1,0 +1,30 @@
+package com.pilotlight.app.data
+
+data class EarShotSlot(
+    val slot: Int,
+    val enabled: Boolean = false,
+    val name: String = "Appliance ${slot + 1}",
+    val targetHz: Int = 0,
+    val minPulseMs: Int = 80,
+    val triggerCount: Int = 0,
+    val active: Boolean = false
+)
+
+data class EarShotStatus(
+    val deviceType: String = "earshot",
+    val fwVersion: String = "0.1.0",
+    val radioMode: String = "wifi",
+    val wifiConnected: Boolean = false,
+    val ssid: String = "",
+    val ip: String = "",
+    val mdns: String = "",
+    val micReady: Boolean = false,
+    val smokeAlarm: Boolean = false,
+    val coAlarm: Boolean = false,
+    val learning: Boolean = false,
+    val learningSlot: Int = -1,
+    val lastFreqHz: Int = 0,
+    val lastSnrDb: Float = 0f,
+    val sensitivity: Int = 6,
+    val slots: List<EarShotSlot> = emptyList()
+)

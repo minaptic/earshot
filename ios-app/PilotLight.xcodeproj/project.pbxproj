@@ -1,0 +1,293 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA0000010000000000000001 /* PilotLightApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000001 /* PilotLightApp.swift */; };
+		AA0000010000000000000002 /* PilotLightModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000002 /* PilotLightModels.swift */; };
+		AA0000010000000000000003 /* PilotLightApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000003 /* PilotLightApiClient.swift */; };
+		AA0000010000000000000004 /* MdnsDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000004 /* MdnsDiscovery.swift */; };
+		AA0000010000000000000005 /* PilotLightViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000005 /* PilotLightViewModel.swift */; };
+		AA0000010000000000000006 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000006 /* ContentView.swift */; };
+		AA0000010000000000000007 /* PilotLightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000020000000000000007 /* PilotLightTests.swift */; };
+		AA0000010000000000000008 /* BleProvisioner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000000000000000B /* BleProvisioner.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA0000030000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000090000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000060000000000000001;
+			remoteInfo = PilotLight;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		AA0000020000000000000001 /* PilotLightApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLightApp.swift; sourceTree = "<group>"; };
+		AA0000020000000000000002 /* PilotLightModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLightModels.swift; sourceTree = "<group>"; };
+		AA0000020000000000000003 /* PilotLightApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLightApiClient.swift; sourceTree = "<group>"; };
+		AA0000020000000000000004 /* MdnsDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MdnsDiscovery.swift; sourceTree = "<group>"; };
+		AA0000020000000000000005 /* PilotLightViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLightViewModel.swift; sourceTree = "<group>"; };
+		AA0000020000000000000006 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		AA0000020000000000000007 /* PilotLightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLightTests.swift; sourceTree = "<group>"; };
+		AA0000020000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA0000020000000000000009 /* PilotLight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PilotLight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA000002000000000000000A /* PilotLightTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PilotLightTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA000002000000000000000B /* BleProvisioner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleProvisioner.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		AA0000040000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000040000000000000002 /* PilotLight */,
+				AA0000040000000000000003 /* PilotLightTests */,
+				AA0000040000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000040000000000000002 /* PilotLight */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000001 /* PilotLightApp.swift */,
+				AA0000020000000000000002 /* PilotLightModels.swift */,
+				AA0000020000000000000003 /* PilotLightApiClient.swift */,
+				AA0000020000000000000004 /* MdnsDiscovery.swift */,
+				AA0000020000000000000005 /* PilotLightViewModel.swift */,
+				AA0000020000000000000006 /* ContentView.swift */,
+				AA000002000000000000000B /* BleProvisioner.swift */,
+				AA0000020000000000000008 /* Info.plist */,
+			);
+			path = PilotLight;
+			sourceTree = "<group>";
+		};
+		AA0000040000000000000003 /* PilotLightTests */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000007 /* PilotLightTests.swift */,
+			);
+			path = PilotLightTests;
+			sourceTree = "<group>";
+		};
+		AA0000040000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000009 /* PilotLight.app */,
+				AA000002000000000000000A /* PilotLightTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AA0000060000000000000001 /* PilotLight */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000080000000000000002 /* Build configuration list for PBXNativeTarget "PilotLight" */;
+			buildPhases = (
+				AA0000050000000000000001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PilotLight;
+			productName = PilotLight;
+			productReference = AA0000020000000000000009 /* PilotLight.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AA0000060000000000000002 /* PilotLightTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000080000000000000003 /* Build configuration list for PBXNativeTarget "PilotLightTests" */;
+			buildPhases = (
+				AA0000050000000000000002 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0000070000000000000001 /* PBXTargetDependency */,
+			);
+			name = PilotLightTests;
+			productName = PilotLightTests;
+			productReference = AA000002000000000000000A /* PilotLightTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000090000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = AA0000080000000000000001 /* Build configuration list for PBXProject "PilotLight" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA0000040000000000000001;
+			productRefGroup = AA0000040000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA0000060000000000000001 /* PilotLight */,
+				AA0000060000000000000002 /* PilotLightTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AA0000050000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000010000000000000001 /* PilotLightApp.swift in Sources */,
+				AA0000010000000000000002 /* PilotLightModels.swift in Sources */,
+				AA0000010000000000000003 /* PilotLightApiClient.swift in Sources */,
+				AA0000010000000000000004 /* MdnsDiscovery.swift in Sources */,
+				AA0000010000000000000005 /* PilotLightViewModel.swift in Sources */,
+				AA0000010000000000000006 /* ContentView.swift in Sources */,
+				AA0000010000000000000008 /* BleProvisioner.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000050000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000010000000000000007 /* PilotLightTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA0000070000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000060000000000000001 /* PilotLight */;
+			targetProxy = AA0000030000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		AA00000A0000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AA00000A0000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AA00000A0000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PilotLight/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pilotlight.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA00000A0000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PilotLight/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pilotlight.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AA00000A0000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pilotlight.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PilotLight.app/PilotLight";
+			};
+			name = Debug;
+		};
+		AA00000A0000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pilotlight.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PilotLight.app/PilotLight";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AA0000080000000000000001 /* Build configuration list for PBXProject "PilotLight" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000A0000000000000001 /* Debug */,
+				AA00000A0000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AA0000080000000000000002 /* Build configuration list for PBXNativeTarget "PilotLight" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000A0000000000000003 /* Debug */,
+				AA00000A0000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AA0000080000000000000003 /* Build configuration list for PBXNativeTarget "PilotLightTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000A0000000000000005 /* Debug */,
+				AA00000A0000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = AA0000090000000000000001 /* Project object */;
+}
