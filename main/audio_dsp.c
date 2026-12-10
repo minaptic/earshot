@@ -83,7 +83,7 @@ static void save_slots_nvs(void)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_blob(h, "slots", s_state.slots, sizeof(s_state.slots));
+        nvs_set_blob(h, "slots_v2", s_state.slots, sizeof(s_state.slots));
         nvs_set_u8(h, "sens", s_state.sensitivity);
         nvs_commit(h);
         nvs_close(h);
@@ -95,14 +95,14 @@ static void load_slots_nvs(void)
     s_state.sensitivity = 6;
     for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
         snprintf(s_state.slots[i].name, EARSHOT_SLOT_NAME_LEN, "Appliance %d", i + 1);
-        s_state.slots[i].tolerance_hz = 250;
+        s_state.slots[i].tolerance_hz = 125;
         s_state.slots[i].min_pulse_ms = 80;
     }
 
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         size_t sz = sizeof(s_state.slots);
-        if (nvs_get_blob(h, "slots", s_state.slots, &sz) == ESP_OK) {
+        if (nvs_get_blob(h, "slots_v2", s_state.slots, &sz) == ESP_OK) {
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 s_state.slots[i].active = false;
             }
@@ -201,6 +201,15 @@ static void dsp_task(void *arg)
     int t3_pulses = 0;
     int t4_pulses = 0;
 
+    /* Multi-note learn capture & per-slot sequence matcher */
+    uint8_t  learn_notes = 0;
+    uint16_t learn_hz[EARSHOT_MAX_NOTES] = {0};
+    uint16_t learn_dur[EARSHOT_MAX_NOTES] = {0};
+    uint16_t learn_gap[EARSHOT_MAX_NOTES] = {0};
+    uint32_t learn_last_end_ms = 0;
+    uint8_t  slot_match_idx[EARSHOT_MAX_SLOTS] = {0};
+    uint32_t slot_last_end_ms[EARSHOT_MAX_SLOTS] = {0};
+
     /* Doorbell 2-tone state */
     uint16_t chime_f1 = 0;
     uint32_t chime_f1_end_ms = 0;
@@ -242,8 +251,34 @@ static void dsp_task(void *arg)
             s_state.bark_alert = false;
             ev_changed = true;
         }
+        if (s_state.learning && learn_notes > 0 && (now_ms - learn_last_end_ms) >= 1800) {
+            int slot = s_state.learning_slot;
+            earshot_slot_t *sl = &s_state.slots[slot];
+            sl->enabled = true;
+            sl->note_count = learn_notes;
+            sl->target_hz = learn_hz[0];
+            sl->tolerance_hz = 125;
+            sl->min_pulse_ms = (uint16_t)(learn_dur[0] > 150 ? 100 : 80);
+            for (int n = 0; n < learn_notes; n++) {
+                sl->note_hz[n] = learn_hz[n];
+                sl->note_dur_ms[n] = learn_dur[n];
+                sl->note_gap_ms[n] = learn_gap[n];
+            }
+            uint16_t f0 = sl->target_hz;
+            uint8_t nc = learn_notes;
+            learn_notes = 0;
+            s_state.learning = false;
+            s_state.learning_slot = -1;
+            save_slots_nvs();
+            xSemaphoreGive(s_lock);
+            ESP_LOGI(TAG, "Learned slot %d '%s': %u notes (first=%u Hz, %u ms)",
+                     slot, sl->name, nc, f0, sl->note_dur_ms[0]);
+            if (s_learn_cb) s_learn_cb(slot, true, f0);
+            continue;
+        }
         if (s_state.learning && (int32_t)(xTaskGetTickCount() - s_learn_deadline_tick) >= 0) {
             int slot = s_state.learning_slot;
+            learn_notes = 0;
             s_state.learning = false;
             s_state.learning_slot = -1;
             xSemaphoreGive(s_lock);
@@ -312,19 +347,40 @@ static void dsp_task(void *arg)
             last_pulse_end_ms = now_ms;
 
             if (s_state.learning && (int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                dur_ms >= 120 && active_freq >= 750 && tone_peak_rms >= 0.045f && s_state.learning_slot >= 0) {
-                int slot = s_state.learning_slot;
-                s_state.slots[slot].enabled = true;
-                s_state.slots[slot].target_hz = active_freq;
-                s_state.slots[slot].tolerance_hz = 125;
-                s_state.slots[slot].min_pulse_ms = (uint16_t)(dur_ms > 150 ? 100 : 80);
-                s_state.learning = false;
-                s_state.learning_slot = -1;
-                save_slots_nvs();
+                dur_ms >= 100 && active_freq >= 750 && tone_peak_rms >= 0.045f && s_state.learning_slot >= 0) {
+                if (learn_notes < EARSHOT_MAX_NOTES) {
+                    learn_hz[learn_notes] = active_freq;
+                    learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
+                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(tone_start_ms - learn_last_end_ms);
+                    learn_last_end_ms = now_ms;
+                    learn_notes++;
+                    ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
+                             learn_notes, EARSHOT_MAX_NOTES, active_freq, (unsigned long)dur_ms, learn_gap[learn_notes - 1]);
+                }
+                if (learn_notes >= EARSHOT_MAX_NOTES) {
+                    int slot = s_state.learning_slot;
+                    earshot_slot_t *sl = &s_state.slots[slot];
+                    sl->enabled = true;
+                    sl->note_count = learn_notes;
+                    sl->target_hz = learn_hz[0];
+                    sl->tolerance_hz = 125;
+                    sl->min_pulse_ms = (uint16_t)(learn_dur[0] > 150 ? 100 : 80);
+                    for (int n = 0; n < learn_notes; n++) {
+                        sl->note_hz[n] = learn_hz[n];
+                        sl->note_dur_ms[n] = learn_dur[n];
+                        sl->note_gap_ms[n] = learn_gap[n];
+                    }
+                    uint16_t f0 = sl->target_hz;
+                    learn_notes = 0;
+                    s_state.learning = false;
+                    s_state.learning_slot = -1;
+                    save_slots_nvs();
+                    xSemaphoreGive(s_lock);
+                    ESP_LOGI(TAG, "Learned slot %d '%s': %u notes (first=%u Hz)", slot, sl->name, sl->note_count, f0);
+                    if (s_learn_cb) s_learn_cb(slot, true, f0);
+                    continue;
+                }
                 xSemaphoreGive(s_lock);
-                ESP_LOGI(TAG, "Learned slot %d '%s' @ %u Hz (%lu ms)",
-                         slot, s_state.slots[slot].name, active_freq, (unsigned long)dur_ms);
-                if (s_learn_cb) s_learn_cb(slot, true, active_freq);
                 continue;
             }
 
@@ -374,17 +430,44 @@ static void dsp_task(void *arg)
                 }
             }
 
-            /* Learned Appliance Slots */
+            /* Learned Appliance Slots (multi-note / multi-pulse cadence + duration matcher) */
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 earshot_slot_t *sl = &s_state.slots[i];
-                if (!sl->enabled) continue;
-                int diff = abs((int)active_freq - (int)sl->target_hz);
+                if (!sl->enabled || tone_peak_rms < 0.025f) continue;
+                uint8_t ncount = (sl->note_count >= 1 && sl->note_count <= EARSHOT_MAX_NOTES) ? sl->note_count : 1;
+                uint8_t idx = slot_match_idx[i];
+
+                if (idx > 0) {
+                    uint32_t expected_gap = sl->note_gap_ms[idx];
+                    uint32_t max_gap = (expected_gap * 2 + 400);
+                    if (max_gap < 900) max_gap = 900;
+                    if ((tone_start_ms - slot_last_end_ms[i]) > max_gap) {
+                        idx = 0;
+                        slot_match_idx[i] = 0;
+                    }
+                }
+
+                uint16_t exp_hz = sl->note_hz[idx] ? sl->note_hz[idx] : sl->target_hz;
+                uint16_t exp_dur = sl->note_dur_ms[idx] ? sl->note_dur_ms[idx] : sl->min_pulse_ms;
+                uint32_t min_d = (exp_dur * 45) / 100;
+                uint32_t max_d = (exp_dur * 220) / 100 + 80;
+                if (min_d < 60) min_d = 60;
                 uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
-                if (diff <= tol && dur_ms >= sl->min_pulse_ms && tone_peak_rms >= 0.025f) {
-                    sl->active = true;
-                    sl->trigger_count++;
-                    s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
-                    if (s_slot_cb) s_slot_cb(i, true, active_freq);
+
+                if (abs((int)active_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d) {
+                    slot_last_end_ms[i] = now_ms;
+                    idx++;
+                    if (idx >= ncount) {
+                        slot_match_idx[i] = 0;
+                        sl->active = true;
+                        sl->trigger_count++;
+                        s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
+                        if (s_slot_cb) s_slot_cb(i, true, active_freq);
+                    } else {
+                        slot_match_idx[i] = idx;
+                    }
+                } else if (idx > 0) {
+                    slot_match_idx[i] = 0;
                 }
             }
         }

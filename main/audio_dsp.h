@@ -5,6 +5,7 @@
 #include "esp_err.h"
 
 #define EARSHOT_MAX_SLOTS       4
+#define EARSHOT_MAX_NOTES       4
 #define EARSHOT_SLOT_NAME_LEN   24
 
 typedef struct {
@@ -13,6 +14,10 @@ typedef struct {
     uint16_t target_hz;
     uint16_t tolerance_hz;
     uint16_t min_pulse_ms;
+    uint8_t  note_count;
+    uint16_t note_hz[EARSHOT_MAX_NOTES];
+    uint16_t note_dur_ms[EARSHOT_MAX_NOTES];
+    uint16_t note_gap_ms[EARSHOT_MAX_NOTES];
     uint32_t trigger_count;
     bool     active;
 } earshot_slot_t;

@@ -97,6 +97,7 @@ static esp_err_t handle_get_status(httpd_req_t *req)
         cJSON_AddStringToObject(s, "name", st.slots[i].name);
         cJSON_AddNumberToObject(s, "target_hz", st.slots[i].target_hz);
         cJSON_AddNumberToObject(s, "min_pulse_ms", st.slots[i].min_pulse_ms);
+        cJSON_AddNumberToObject(s, "note_count", st.slots[i].note_count);
         cJSON_AddNumberToObject(s, "trigger_count", st.slots[i].trigger_count);
         cJSON_AddBoolToObject(s, "active", st.slots[i].active);
         cJSON_AddItemToArray(slots, s);
