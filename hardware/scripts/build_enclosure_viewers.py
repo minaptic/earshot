@@ -222,34 +222,34 @@ def build_usba_hat_parts():
 
 def build_modular_puck_hat_parts():
     """
-    Single 40x40x14 mm USB-C Puck + Top-Mount USB-A Wall Brick Dock.
-    Coordinate convention: +Z = toward room (front), -Z = toward wall, +Y = UP.
-    Wall wart has AC prongs on -Z (wall) and USB-A port on +Y (top face).
+    Seamless 28 x 42 x 28 mm Vertical Puck + Top-Mount USB-A Wall Brick Dock.
+    Matches the 28 x 28 mm wall-wart footprint (X: -14..14, Z: -14..14) and grows
+    vertically (+Y) for a flush column silhouette.
     """
     parts = []
-    # 1. Bulk UL Top-Mount USB-A Wall Brick (28x28x28 mm below puck, prongs -Z, USB-A +Y)
+    # 1. Bulk UL Top-Mount USB-A Wall Brick (28x28x28 mm, prongs -Z, USB-A +Y)
     brick = []
-    brick += box_tris(-14, 14, -46, -18, -14, 14)      # Brick cube body (centered under puck)
-    brick += box_tris(-7, -5.5, -38, -26, -30, -14)   # Left AC prong (-Z into wall)
-    brick += box_tris(5.5, 7, -38, -26, -30, -14)     # Right AC prong (-Z into wall)
-    brick += box_tris(-7, 7, -18, -15, -3.5, 3.5)     # Top-mount USB-A female port (+Y)
+    brick += box_tris(-14, 14, -46, -18, -14, 14)      # 28x28x28 mm cube body
+    brick += box_tris(-7, -5.5, -38, -26, -30, -14)   # Left AC prong (-Z)
+    brick += box_tris(5.5, 7, -38, -26, -30, -14)     # Right AC prong (-Z)
+    brick += box_tris(-7, 7, -18, -15, -3.5, 3.5)     # Top-mount USB-A port (+Y)
     parts.append({
-        "name": "Top-Mount UL USB-A Wall Brick",
+        "name": "Top-Mount UL USB-A Wall Brick (28x28 mm)",
         "color": "#f8fafc",
         "alpha": 0.95,
         "explode": [0, -28, 0],
         "isShell": False,
         "tris": brick,
     })
-    # 2. Snap-On Brick Collar (slides over top of brick, cradles puck bottom)
+    # 2. Flush Snap-On Seam Collar (28x28 mm outer match, thin 1.2mm wrap at brick top)
     collar = []
-    collar += box_tris(-16, 16, -26, -16, -16, -14)   # Back wall
-    collar += box_tris(-16, 16, -26, -16, 14, 16)     # Front wall
-    collar += box_tris(-16, -14, -26, -16, -14, 14)   # Left wall
-    collar += box_tris(14, 16, -26, -16, -14, 14)     # Right wall
-    collar += box_tris(-20, 20, -16, -12, -16, -14)   # Rear lip cradling puck
+    collar += box_tris(-14.6, 14.6, -24, -17, -14.6, -13.4)  # Back
+    collar += box_tris(-14.6, 14.6, -24, -17, 13.4, 14.6)    # Front
+    collar += box_tris(-14.6, -13.4, -24, -17, -13.4, 13.4)  # Left
+    collar += box_tris(13.4, 14.6, -24, -17, -13.4, 13.4)    # Right
+    collar += box_tris(-14.6, 14.6, -17, -15.2, -14.6, 14.6) # Top deck plate w/ stub slot
     parts.append({
-        "name": "Snap-On Brick Collar (Optional Dock)",
+        "name": "Flush Seam Collar (Optional Dock)",
         "color": "#475569",
         "alpha": 0.92,
         "explode": [0, -16, 0],
@@ -258,9 +258,9 @@ def build_modular_puck_hat_parts():
     })
     # 3. Straight Inline USB-A Male -> USB-C Male Stub (vertical along Y)
     interposer = []
-    interposer += box_tris(-6, 6, -20, -12, -2.5, 2.5)  # Downward Male USB-A plug
-    interposer += box_tris(-8, 8, -12, -9, -4, 4)       # Collar flange
-    interposer += box_tris(-4.2, 4.2, -9, -2, -1.5, 1.5)# Upward Male USB-C tongue
+    interposer += box_tris(-6, 6, -20, -12, -2.5, 2.5)   # Downward Male USB-A plug
+    interposer += box_tris(-7.5, 7.5, -12, -9.5, -3.5, 3.5) # Collar flange
+    interposer += box_tris(-4.2, 4.2, -9.5, -3, -1.5, 1.5)  # Upward Male USB-C tongue
     parts.append({
         "name": "Inline USB-A -> USB-C Stub",
         "color": "#eab308",
@@ -269,46 +269,46 @@ def build_modular_puck_hat_parts():
         "isShell": False,
         "tris": interposer,
     })
-    # 4. Compact Puck Backplate (40x40x2.2 mm, sits above brick, +Z facing room)
+    # 4. Seamless Rear Backplate (28x42x2.2 mm, matches brick -Z=-14 plane)
     parts.append({
-        "name": "Puck Backplate (3M Strip Ready)",
+        "name": "Rear Backplate (28x42 mm, 3M Strip Ready)",
         "color": "#334155",
         "alpha": 0.95,
-        "explode": [0, 0, -12],
+        "explode": [0, 0, -14],
         "isShell": True,
-        "tris": box_tris(-20, 20, -8, 32, -8, -5.8),
+        "tris": box_tris(-14, 14, -8, 34, -14, -11.8),
     })
-    # 5. Shared USB-C PCBA (34x34x1.6 mm, USB-C port at bottom -Y)
+    # 5. Tall Narrow USB-C PCBA (23x36x1.6 mm, grows vertically)
     pcb = []
-    pcb += box_tris(-17, 17, -5, 29, -5.4, -3.8)
-    pcb += box_tris(-4.5, 4.5, -8.5, -1.5, -3.8, -0.8) # Bottom-edge USB-C port
-    pcb += box_tris(-9, 9, 2, 16, -3.8, -0.8)          # ESP32-C6
-    pcb += box_tris(-2.0, 2.0, 21, 25, -3.8, -2.6)     # ICS-43434 mic
-    pcb += box_tris(-2.5, 2.5, 10, 15, -3.8, -2.2)     # SK6812 LED
-    pcb += box_tris(-2.5, 2.5, 0, 5, -3.8, -1.3)       # Learn button
+    pcb += box_tris(-11.5, 11.5, -5, 31, -3.0, -1.4)    # 23x36 mm PCB
+    pcb += box_tris(-4.5, 4.5, -8.5, -1.5, -1.4, 1.6)   # Bottom USB-C port (-Y)
+    pcb += box_tris(-8.5, 8.5, 2, 16, -1.4, 1.6)        # ESP32-C6 module
+    pcb += box_tris(-2.0, 2.0, 25, 29, -1.4, -0.2)      # ICS-43434 mic (high, away from brick)
+    pcb += box_tris(-2.5, 2.5, 18, 23, -1.4, 0.2)       # SK6812 LED
+    pcb += box_tris(-2.5, 2.5, -1, 4, -1.4, 1.1)        # Learn button
     parts.append({
-        "name": "Shared EarShot PCBA (USB-C)",
+        "name": "Shared Vertical PCBA (23x36 mm, USB-C)",
         "color": "#16a34a",
         "alpha": 1.0,
         "explode": [0, 0, 0],
         "isShell": False,
         "tris": pcb,
     })
-    # 6. Acoustic ePTFE Mesh
+    # 6. Acoustic ePTFE Mesh (top of column)
     parts.append({
         "name": "Acoustic ePTFE Mesh Gasket",
         "color": "#f59e0b",
         "alpha": 0.95,
         "explode": [0, 0, 14],
         "isShell": False,
-        "tris": cyl_tris(0, 23, 3.2, 4.0, 3.8, 3.8, 24),
+        "tris": cyl_tris(0, 27, 11.0, 11.8, 3.6, 3.6, 24),
     })
-    # 7. Compact Puck Front Shell (40x40x12 mm)
+    # 7. Seamless Front Shell (28x42x26 mm, flush with brick 28x28 mm)
     shell = []
-    shell += hollow_box_tris(-20, 20, -8, 32, -5.8, 5.5, wall=1.8, open_top=False)
-    shell += cyl_tris(0, 23, 5.5, 6.5, 4.6, 3.8, 24)
+    shell += hollow_box_tris(-14, 14, -8, 34, -11.8, 14.0, wall=1.8, open_top=False)
+    shell += cyl_tris(0, 27, 14.0, 15.0, 4.4, 3.6, 24)  # Top omni mic port
     parts.append({
-        "name": "Puck Front Shell (40x40x14 mm)",
+        "name": "Front Acoustic Shell (28x42x28 mm)",
         "color": "#94a3b8",
         "alpha": 0.92,
         "explode": [0, 0, 26],
@@ -317,8 +317,8 @@ def build_modular_puck_hat_parts():
     })
     # 8. Diffuser & Learn Button
     ui = []
-    ui += cyl_tris(0, 12.5, 5.5, 6.3, 4.0, 4.0, 24)
-    ui += cyl_tris(0, 2.5, 5.5, 7.0, 3.2, 3.0, 24)
+    ui += cyl_tris(0, 20.5, 14.0, 14.8, 3.8, 3.8, 24)
+    ui += cyl_tris(0, 1.5, 14.0, 15.5, 3.0, 2.8, 24)
     parts.append({
         "name": "LED Diffuser & Learn Button",
         "color": "#38bdf8",
@@ -500,7 +500,7 @@ if __name__ == "__main__":
     )
     write_viewer(
         "earshot-modular-puck-hat-3d.html",
-        "EarShot Modular Puck + Brick Dock (40x40x14 mm)",
-        "Single USB-C PCBA SKU: docks onto USB-A brick collar OR mounts with 3M strip",
+        "EarShot Seamless Modular Column (28x42x28 mm)",
+        "Matches 28x28 mm top-mount USB-A brick footprint; grows vertically for seamless dock or 3M wall mount",
         build_modular_puck_hat_parts(),
     )
