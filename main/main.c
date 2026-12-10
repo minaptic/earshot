@@ -44,14 +44,32 @@ static void on_acoustic_event(bool doorbell, bool water_running, bool bark_alert
     }
 }
 
+static void play_slot_melody(int slot_idx)
+{
+    audio_dsp_state_t st = {0};
+    audio_dsp_get_state(&st);
+    if (slot_idx >= 0 && slot_idx < EARSHOT_MAX_SLOTS && st.slots[slot_idx].note_count > 0) {
+        earshot_slot_t *sl = &st.slots[slot_idx];
+        uint32_t total_ms = 400;
+        for (uint8_t i = 0; i < sl->note_count && i < EARSHOT_MAX_NOTES; i++) {
+            total_ms += (sl->note_dur_ms[i] > 1500 ? 1500 : sl->note_dur_ms[i]);
+            if (i > 0) total_ms += (sl->note_gap_ms[i] > 1500 ? 1500 : sl->note_gap_ms[i]);
+        }
+        audio_dsp_mute_ms(total_ms + 300);
+        status_led_play_notes(sl->note_hz, sl->note_dur_ms, sl->note_gap_ms, sl->note_count);
+    } else {
+        audio_dsp_mute_ms(300);
+        uint16_t h = 2400, d = 60, g = 0;
+        status_led_play_notes(&h, &d, &g, 1);
+    }
+}
+
 static void on_slot_trigger(int slot_idx, bool active, uint16_t freq_hz)
 {
     ESP_LOGI(TAG, "Slot %d %s (%u Hz)", slot_idx, active ? "ACTIVE" : "CLEARED", freq_hz);
     if (active) {
         status_led_blink_count(LED_STATE_APPLIANCE_HIT, (uint8_t)(slot_idx + 1));
-        audio_dsp_mute_ms(300);
-        uint16_t h = 2400, d = 60, g = 0;
-        status_led_play_notes(&h, &d, &g, 1);
+        play_slot_melody(slot_idx);
     }
     if (s_radio_mode == RADIO_MODE_ZIGBEE) {
         zigbee_node_report_slot(slot_idx, active, freq_hz);
@@ -63,18 +81,7 @@ static void on_learn_result(int slot_idx, bool success, uint16_t learned_hz)
     ESP_LOGI(TAG, "Learn slot %d %s (%u Hz)", slot_idx, success ? "OK" : "TIMEOUT", learned_hz);
     if (success) {
         status_led_blink_count(LED_STATE_LEARN_OK, (uint8_t)(slot_idx + 1));
-        audio_dsp_state_t st = {0};
-        audio_dsp_get_state(&st);
-        if (slot_idx >= 0 && slot_idx < EARSHOT_MAX_SLOTS && st.slots[slot_idx].note_count > 0) {
-            earshot_slot_t *sl = &st.slots[slot_idx];
-            uint32_t total_ms = 400;
-            for (uint8_t i = 0; i < sl->note_count && i < EARSHOT_MAX_NOTES; i++) {
-                total_ms += (sl->note_dur_ms[i] > 1500 ? 1500 : sl->note_dur_ms[i]);
-                if (i > 0) total_ms += (sl->note_gap_ms[i] > 1500 ? 1500 : sl->note_gap_ms[i]);
-            }
-            audio_dsp_mute_ms(total_ms + 300);
-            status_led_play_notes(sl->note_hz, sl->note_dur_ms, sl->note_gap_ms, sl->note_count);
-        }
+        play_slot_melody(slot_idx);
     } else {
         status_led_set_state(LED_STATE_IDLE);
     }
