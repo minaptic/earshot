@@ -279,12 +279,13 @@ static void dsp_task(void *arg)
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         float sens_scale = 1.6f - (float)s_state.sensitivity * 0.08f; /* 0.8 .. 1.52 */
-        float thresh_db = 16.0f - (float)s_state.sensitivity * 0.8f;
+        /* 82-bin FFT peak-to-avg SNR: pure tone ~17-19 dB, speech vowels ~10-13 dB */
+        float thresh_db = 18.0f - (float)s_state.sensitivity * 0.65f; /* 14.1 dB @ sens=6 */
         s_state.last_freq_hz = f.peak_hz;
         s_state.last_snr_db = f.snr_db;
         s_state.noise_floor_dbfs = 20.0f * log10f(noise_floor + 1e-6f);
 
-        bool above_floor = (f.rms > noise_floor * (2.2f * sens_scale));
+        bool above_floor = (f.rms > noise_floor * (3.0f * sens_scale)) && (f.rms >= 0.012f);
         bool is_tone = (f.snr_db >= thresh_db) && above_floor;
 
         if (s_state.learning) {
@@ -315,8 +316,8 @@ static void dsp_task(void *arg)
                 int slot = s_state.learning_slot;
                 s_state.slots[slot].enabled = true;
                 s_state.slots[slot].target_hz = active_freq;
-                s_state.slots[slot].tolerance_hz = 250;
-                s_state.slots[slot].min_pulse_ms = (uint16_t)(dur_ms > 120 ? 80 : 50);
+                s_state.slots[slot].tolerance_hz = 125;
+                s_state.slots[slot].min_pulse_ms = (uint16_t)(dur_ms > 150 ? 100 : 80);
                 s_state.learning = false;
                 s_state.learning_slot = -1;
                 save_slots_nvs();
@@ -357,8 +358,8 @@ static void dsp_task(void *arg)
                 t4_pulses = 0;
             }
 
-            /* 2-Tone Doorbell Chime (500-2200 Hz, 2 distinct notes < 600 ms apart) */
-            if (active_freq >= 500 && active_freq <= 2200 && dur_ms >= 120 && dur_ms <= 1000) {
+            /* 2-Tone Doorbell Chime (600-2200 Hz, 2 distinct steady notes < 600 ms apart) */
+            if (active_freq >= 600 && active_freq <= 2200 && dur_ms >= 180 && dur_ms <= 1000 && tone_peak_rms >= 0.025f) {
                 if (chime_f1 > 0 && (tone_start_ms - chime_f1_end_ms) <= 600 &&
                     abs((int)active_freq - (int)chime_f1) >= 100) {
                     s_state.doorbell = true;
@@ -378,7 +379,8 @@ static void dsp_task(void *arg)
                 earshot_slot_t *sl = &s_state.slots[i];
                 if (!sl->enabled) continue;
                 int diff = abs((int)active_freq - (int)sl->target_hz);
-                if (diff <= sl->tolerance_hz && dur_ms >= sl->min_pulse_ms) {
+                uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
+                if (diff <= tol && dur_ms >= sl->min_pulse_ms && tone_peak_rms >= 0.025f) {
                     sl->active = true;
                     sl->trigger_count++;
                     s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
@@ -387,9 +389,9 @@ static void dsp_task(void *arg)
             }
         }
 
-        /* --- 2. Glass Break (Stage 1: Sharp Impulse + Stage 2: Broadband HF Shatter) --- */
+        /* --- 2. Glass Break (Stage 1: Loud Sharp HF Impulse + Stage 2: Broadband HF Shatter) --- */
         if (!glass_armed) {
-            if (f.rms > noise_floor * (10.0f * sens_scale) && f.crest > 4.4f && f.hf_ratio > 0.35f) {
+            if (f.rms >= 0.08f && f.rms > noise_floor * (12.0f * sens_scale) && f.crest > 4.5f && f.hf_ratio > 0.42f) {
                 glass_armed = true;
                 glass_arm_ms = now_ms;
                 glass_shatter_ms = 0;
@@ -397,7 +399,7 @@ static void dsp_task(void *arg)
         } else {
             if ((now_ms - glass_arm_ms) > 700) {
                 glass_armed = false;
-            } else if (f.rms > noise_floor * (2.5f * sens_scale) && f.hf_ratio > 0.35f && f.snr_db < 10.0f) {
+            } else if (f.rms >= 0.025f && f.rms > noise_floor * (4.0f * sens_scale) && f.hf_ratio > 0.40f && f.snr_db < 10.0f) {
                 glass_shatter_ms += 20;
                 if (glass_shatter_ms >= 140 && !s_state.glass_break) {
                     s_state.glass_break = true;
@@ -433,8 +435,9 @@ static void dsp_task(void *arg)
             }
         }
 
-        /* --- 4. Dog Bark / Sharp Vocalization Bursts --- */
-        bool is_burst = (f.rms > noise_floor * (5.0f * sens_scale)) && (f.snr_db < 12.0f) && (f.zcr < 0.35f);
+        /* --- 4. Dog Bark (Loud mid-band sharp bursts; rejects footsteps zcr<0.08 and normal speech) --- */
+        bool is_burst = (f.rms >= 0.08f) && (f.rms > noise_floor * (12.0f * sens_scale)) &&
+                        (f.crest > 3.0f) && (f.snr_db < 12.0f) && (f.zcr >= 0.08f && f.zcr <= 0.30f);
         if (is_burst && !burst_on) {
             burst_on = true;
             burst_start_ms = now_ms;
