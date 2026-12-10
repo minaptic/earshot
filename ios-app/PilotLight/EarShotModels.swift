@@ -1,20 +1,35 @@
 import Foundation
 
+struct EarShotNote: Codable, Equatable {
+    let hz: Int
+    let durMs: Int
+    let gapMs: Int
+
+    enum CodingKeys: String, CodingKey {
+        case hz
+        case durMs = "dur_ms"
+        case gapMs = "gap_ms"
+    }
+}
+
 struct EarShotSlot: Codable, Identifiable, Equatable {
     let slot: Int
     var enabled: Bool
     var name: String
     var targetHz: Int
     var minPulseMs: Int
+    var noteCount: Int?
+    var notes: [EarShotNote]?
     var triggerCount: Int
     var active: Bool
 
     var id: Int { slot }
 
     enum CodingKeys: String, CodingKey {
-        case slot, enabled, name, active
+        case slot, enabled, name, active, notes
         case targetHz = "target_hz"
         case minPulseMs = "min_pulse_ms"
+        case noteCount = "note_count"
         case triggerCount = "trigger_count"
     }
 }

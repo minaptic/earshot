@@ -16,6 +16,21 @@ class EarShotApiClient {
                 if (slotsArr != null) {
                     for (i in 0 until slotsArr.length()) {
                         val o = slotsArr.getJSONObject(i)
+                        val notesArr = o.optJSONArray("notes")
+                        val notes = buildList {
+                            if (notesArr != null) {
+                                for (n in 0 until notesArr.length()) {
+                                    val no = notesArr.getJSONObject(n)
+                                    add(
+                                        EarShotNote(
+                                            hz = no.optInt("hz", 0),
+                                            durMs = no.optInt("dur_ms", 120),
+                                            gapMs = no.optInt("gap_ms", 0)
+                                        )
+                                    )
+                                }
+                            }
+                        }
                         add(
                             EarShotSlot(
                                 slot = o.optInt("slot", i),
@@ -23,6 +38,8 @@ class EarShotApiClient {
                                 name = o.optString("name", "Appliance ${i + 1}"),
                                 targetHz = o.optInt("target_hz", 0),
                                 minPulseMs = o.optInt("min_pulse_ms", 80),
+                                noteCount = o.optInt("note_count", notes.size),
+                                notes = notes,
                                 triggerCount = o.optInt("trigger_count", 0),
                                 active = o.optBoolean("active", false)
                             )

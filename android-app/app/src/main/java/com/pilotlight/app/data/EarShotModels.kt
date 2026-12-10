@@ -1,11 +1,19 @@
 package com.pilotlight.app.data
 
+data class EarShotNote(
+    val hz: Int,
+    val durMs: Int,
+    val gapMs: Int = 0
+)
+
 data class EarShotSlot(
     val slot: Int,
     val enabled: Boolean = false,
     val name: String = "Appliance ${slot + 1}",
     val targetHz: Int = 0,
     val minPulseMs: Int = 80,
+    val noteCount: Int = 0,
+    val notes: List<EarShotNote> = emptyList(),
     val triggerCount: Int = 0,
     val active: Boolean = false
 )

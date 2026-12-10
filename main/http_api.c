@@ -98,6 +98,16 @@ static esp_err_t handle_get_status(httpd_req_t *req)
         cJSON_AddNumberToObject(s, "target_hz", st.slots[i].target_hz);
         cJSON_AddNumberToObject(s, "min_pulse_ms", st.slots[i].min_pulse_ms);
         cJSON_AddNumberToObject(s, "note_count", st.slots[i].note_count);
+        cJSON *notes = cJSON_CreateArray();
+        uint8_t nc = st.slots[i].note_count <= EARSHOT_MAX_NOTES ? st.slots[i].note_count : EARSHOT_MAX_NOTES;
+        for (uint8_t n = 0; n < nc; n++) {
+            cJSON *no = cJSON_CreateObject();
+            cJSON_AddNumberToObject(no, "hz", st.slots[i].note_hz[n]);
+            cJSON_AddNumberToObject(no, "dur_ms", st.slots[i].note_dur_ms[n]);
+            cJSON_AddNumberToObject(no, "gap_ms", st.slots[i].note_gap_ms[n]);
+            cJSON_AddItemToArray(notes, no);
+        }
+        cJSON_AddItemToObject(s, "notes", notes);
         cJSON_AddNumberToObject(s, "trigger_count", st.slots[i].trigger_count);
         cJSON_AddBoolToObject(s, "active", st.slots[i].active);
         cJSON_AddItemToArray(slots, s);

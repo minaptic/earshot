@@ -6,7 +6,8 @@ import kotlin.math.abs
 data class DiscoveredDevice(
     val name: String,
     val host: String,
-    val port: Int = 80
+    val port: Int = 80,
+    val deviceType: String = "pilotlight"
 ) {
     val baseUrl: String get() = "http://$host:$port"
 }

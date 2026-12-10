@@ -78,7 +78,7 @@ class EarShotRegressionTest {
                               "noise_floor_dbfs": -52.0,
                               "sensitivity": 7,
                               "slots": [
-                                {"slot": 0, "enabled": true, "name": "Dryer", "target_hz": 3100, "min_pulse_ms": 80, "trigger_count": 2, "active": false}
+                                {"slot": 0, "enabled": true, "name": "Dryer", "target_hz": 3100, "min_pulse_ms": 80, "note_count": 2, "notes": [{"hz": 3100, "dur_ms": 200, "gap_ms": 0}, {"hz": 3100, "dur_ms": 200, "gap_ms": 150}], "trigger_count": 2, "active": false}
                               ]
                             }
                         """.trimIndent()
@@ -120,6 +120,9 @@ class EarShotRegressionTest {
         assertEquals(3100, st.lastFreqHz)
         assertEquals(1, st.slots.size)
         assertEquals("Dryer", st.slots[0].name)
+        assertEquals(2, st.slots[0].notes.size)
+        assertEquals(3100, st.slots[0].notes[0].hz)
+        assertTrue(com.pilotlight.app.data.TonePlayer.buildPcm(st.slots[0].notes).isNotEmpty())
 
         client.startLearn(baseUrl, 1, "Washer").getOrThrow()
         assertEquals(1, lastLearnBody.get()?.getInt("slot"))
