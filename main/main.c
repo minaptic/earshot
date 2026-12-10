@@ -48,7 +48,7 @@ static void on_slot_trigger(int slot_idx, bool active, uint16_t freq_hz)
 {
     ESP_LOGI(TAG, "Slot %d %s (%u Hz)", slot_idx, active ? "ACTIVE" : "CLEARED", freq_hz);
     if (active) {
-        status_led_set_state(LED_STATE_APPLIANCE_HIT);
+        status_led_blink_count(LED_STATE_APPLIANCE_HIT, (uint8_t)(slot_idx + 1));
         status_led_chime(2400, 60);
     }
     if (s_radio_mode == RADIO_MODE_ZIGBEE) {
@@ -60,7 +60,7 @@ static void on_learn_result(int slot_idx, bool success, uint16_t learned_hz)
 {
     ESP_LOGI(TAG, "Learn slot %d %s (%u Hz)", slot_idx, success ? "OK" : "TIMEOUT", learned_hz);
     if (success) {
-        status_led_set_state(LED_STATE_LEARN_OK);
+        status_led_blink_count(LED_STATE_LEARN_OK, (uint8_t)(slot_idx + 1));
         status_led_chime(2800, 120);
     } else {
         status_led_set_state(LED_STATE_IDLE);

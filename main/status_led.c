@@ -23,7 +23,7 @@ static QueueHandle_t s_btn_q = NULL;
 static rmt_channel_handle_t s_rmt_chan = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
 static volatile earshot_led_state_t s_state = LED_STATE_IDLE;
-static volatile uint32_t s_flash_until_tick = 0;
+static volatile uint8_t s_blink_remaining = 0;
 
 static esp_err_t ws2812_init(int gpio_num)
 {
@@ -72,12 +72,14 @@ void status_led_chime(uint32_t freq_hz, uint32_t duration_ms)
 
 void status_led_set_state(earshot_led_state_t state)
 {
+    s_blink_remaining = (state == LED_STATE_LEARN_OK || state == LED_STATE_APPLIANCE_HIT) ? 1 : 0;
     s_state = state;
-    if (state == LED_STATE_LEARN_OK) {
-        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
-    } else if (state == LED_STATE_APPLIANCE_HIT) {
-        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(500);
-    }
+}
+
+void status_led_blink_count(earshot_led_state_t state, uint8_t count)
+{
+    s_blink_remaining = (count > 0) ? count : 1;
+    s_state = state;
 }
 
 static void led_anim_task(void *arg)
@@ -85,11 +87,6 @@ static void led_anim_task(void *arg)
     uint32_t step = 0;
     while (1) {
         earshot_led_state_t st = s_state;
-        if ((st == LED_STATE_LEARN_OK || st == LED_STATE_APPLIANCE_HIT) &&
-            (int32_t)(xTaskGetTickCount() - s_flash_until_tick) >= 0) {
-            s_state = LED_STATE_IDLE;
-            st = LED_STATE_IDLE;
-        }
 
         switch (st) {
         case LED_STATE_IDLE:
@@ -105,13 +102,21 @@ static void led_anim_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(150));
             break;
         case LED_STATE_LEARN_OK:
-            status_led_set_rgb(0, 100, 0); /* Solid GREEN (1s) */
-            vTaskDelay(pdMS_TO_TICKS(150));
+        case LED_STATE_APPLIANCE_HIT: {
+            uint8_t n = s_blink_remaining;
+            s_blink_remaining = 0;
+            for (uint8_t i = 0; i < n; i++) {
+                if (st == LED_STATE_LEARN_OK) status_led_set_rgb(0, 100, 0);
+                else                          status_led_set_rgb(80, 80, 80);
+                vTaskDelay(pdMS_TO_TICKS(220));
+                status_led_set_rgb(0, 0, 0);
+                vTaskDelay(pdMS_TO_TICKS(180));
+            }
+            if (s_state == st && s_blink_remaining == 0) {
+                s_state = LED_STATE_IDLE;
+            }
             break;
-        case LED_STATE_APPLIANCE_HIT:
-            status_led_set_rgb(80, 80, 80); /* Brief WHITE flash (0.5s) */
-            vTaskDelay(pdMS_TO_TICKS(150));
-            break;
+        }
         case LED_STATE_ALARM:
             status_led_set_rgb((step % 2) ? 140 : 0, 0, 0); /* Fast RED blink */
             vTaskDelay(pdMS_TO_TICKS(150));
