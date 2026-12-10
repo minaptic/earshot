@@ -221,85 +221,92 @@ def build_usba_hat_parts():
 
 
 def build_modular_puck_hat_parts():
-    """Single 40x40x14 mm USB-C Puck + Snap-On USB-A Brick Dock Collar."""
+    """
+    Single 40x40x14 mm USB-C Puck + Top-Mount USB-A Wall Brick Dock.
+    Coordinate convention: +Z = toward room (front), -Z = toward wall, +Y = UP.
+    Wall wart has AC prongs on -Z (wall) and USB-A port on +Y (top face).
+    """
     parts = []
-    # 1. Bulk UL USB-A Wall Brick (28x28x30 mm + prongs)
+    # 1. Bulk UL Top-Mount USB-A Wall Brick (28x28x28 mm below puck, prongs -Z, USB-A +Y)
     brick = []
-    brick += box_tris(-14, 14, -14, 14, -34, -4)
-    brick += box_tris(-7, -5.5, -6, 6, -50, -34)
-    brick += box_tris(5.5, 7, -6, 6, -50, -34)
-    brick += box_tris(-7, 7, -3.5, 3.5, -4, -1)
+    brick += box_tris(-14, 14, -46, -18, -14, 14)      # Brick cube body (centered under puck)
+    brick += box_tris(-7, -5.5, -38, -26, -30, -14)   # Left AC prong (-Z into wall)
+    brick += box_tris(5.5, 7, -38, -26, -30, -14)     # Right AC prong (-Z into wall)
+    brick += box_tris(-7, 7, -18, -15, -3.5, 3.5)     # Top-mount USB-A female port (+Y)
     parts.append({
-        "name": "Bulk UL USB-A Wall Brick",
+        "name": "Top-Mount UL USB-A Wall Brick",
         "color": "#f8fafc",
         "alpha": 0.95,
-        "explode": [0, -32, -24],
+        "explode": [0, -28, 0],
         "isShell": False,
         "tris": brick,
     })
-    # 2. Snap-On Brick Collar + Rigid USB-A -> USB-C Interposer
+    # 2. Snap-On Brick Collar (slides over top of brick, cradles puck bottom)
     collar = []
-    collar += hollow_box_tris(-16.5, 16.5, -16.5, 16.5, -14, 2, wall=2.0, open_top=True)
-    # Docking cradle lip at top
-    collar += box_tris(-21, 21, -21, -18.5, 0, 8)
+    collar += box_tris(-16, 16, -26, -16, -16, -14)   # Back wall
+    collar += box_tris(-16, 16, -26, -16, 14, 16)     # Front wall
+    collar += box_tris(-16, -14, -26, -16, -14, 14)   # Left wall
+    collar += box_tris(14, 16, -26, -16, -14, 14)     # Right wall
+    collar += box_tris(-20, 20, -16, -12, -16, -14)   # Rear lip cradling puck
     parts.append({
         "name": "Snap-On Brick Collar (Optional Dock)",
         "color": "#475569",
         "alpha": 0.92,
-        "explode": [0, -18, -12],
+        "explode": [0, -16, 0],
         "isShell": True,
         "tris": collar,
     })
+    # 3. Straight Inline USB-A Male -> USB-C Male Stub (vertical along Y)
     interposer = []
-    interposer += box_tris(-6, 6, -2.5, 2.5, -8, 2)   # Male USB-A plug
-    interposer += box_tris(-8, 8, -16, 4, 2, 3.6)     # Mini bridge PCB
-    interposer += box_tris(-4.2, 4.2, -18, -12, 3.6, 6.4)  # Male USB-C tongue
+    interposer += box_tris(-6, 6, -20, -12, -2.5, 2.5)  # Downward Male USB-A plug
+    interposer += box_tris(-8, 8, -12, -9, -4, 4)       # Collar flange
+    interposer += box_tris(-4.2, 4.2, -9, -2, -1.5, 1.5)# Upward Male USB-C tongue
     parts.append({
-        "name": "Rigid USB-A -> USB-C Bridge Stub",
+        "name": "Inline USB-A -> USB-C Stub",
         "color": "#eab308",
         "alpha": 1.0,
-        "explode": [0, -18, -2],
+        "explode": [0, -8, 0],
         "isShell": False,
         "tris": interposer,
     })
-    # 3. Compact Puck Backplate (40x40x2.2 mm)
+    # 4. Compact Puck Backplate (40x40x2.2 mm, sits above brick, +Z facing room)
     parts.append({
         "name": "Puck Backplate (3M Strip Ready)",
         "color": "#334155",
         "alpha": 0.95,
-        "explode": [0, 0, -10],
+        "explode": [0, 0, -12],
         "isShell": True,
-        "tris": box_tris(-20, 20, -20, 20, 0, 2.2),
+        "tris": box_tris(-20, 20, -8, 32, -8, -5.8),
     })
-    # 4. Shared USB-C PCBA (34x34x1.6 mm)
+    # 5. Shared USB-C PCBA (34x34x1.6 mm, USB-C port at bottom -Y)
     pcb = []
-    pcb += box_tris(-17, 17, -17, 17, 2.6, 4.2)
-    pcb += box_tris(-4.5, 4.5, -19.5, -12, 4.2, 7.2)  # Recessed USB-C port
-    pcb += box_tris(-9, 9, -9, 4, 4.2, 7.2)           # ESP32-C6
-    pcb += box_tris(-2.0, 2.0, 9.0, 13.0, 4.2, 5.4)   # ICS-43434 mic
-    pcb += box_tris(-2.5, 2.5, -2.5, 2.5, 4.2, 5.8)   # SK6812 LED
-    pcb += box_tris(-2.5, 2.5, -10.5, -5.5, 4.2, 6.7) # Learn button
+    pcb += box_tris(-17, 17, -5, 29, -5.4, -3.8)
+    pcb += box_tris(-4.5, 4.5, -8.5, -1.5, -3.8, -0.8) # Bottom-edge USB-C port
+    pcb += box_tris(-9, 9, 2, 16, -3.8, -0.8)          # ESP32-C6
+    pcb += box_tris(-2.0, 2.0, 21, 25, -3.8, -2.6)     # ICS-43434 mic
+    pcb += box_tris(-2.5, 2.5, 10, 15, -3.8, -2.2)     # SK6812 LED
+    pcb += box_tris(-2.5, 2.5, 0, 5, -3.8, -1.3)       # Learn button
     parts.append({
         "name": "Shared EarShot PCBA (USB-C)",
         "color": "#16a34a",
         "alpha": 1.0,
-        "explode": [0, 0, 2],
+        "explode": [0, 0, 0],
         "isShell": False,
         "tris": pcb,
     })
-    # 5. Acoustic ePTFE Mesh
+    # 6. Acoustic ePTFE Mesh
     parts.append({
         "name": "Acoustic ePTFE Mesh Gasket",
         "color": "#f59e0b",
         "alpha": 0.95,
         "explode": [0, 0, 14],
         "isShell": False,
-        "tris": cyl_tris(0, 11, 11.5, 12.3, 3.8, 3.8, 24),
+        "tris": cyl_tris(0, 23, 3.2, 4.0, 3.8, 3.8, 24),
     })
-    # 6. Compact Puck Front Shell (40x40x12 mm)
+    # 7. Compact Puck Front Shell (40x40x12 mm)
     shell = []
-    shell += hollow_box_tris(-20, 20, -20, 20, 2.2, 13.5, wall=1.8, open_top=False)
-    shell += cyl_tris(0, 11, 13.5, 14.5, 4.6, 3.8, 24)
+    shell += hollow_box_tris(-20, 20, -8, 32, -5.8, 5.5, wall=1.8, open_top=False)
+    shell += cyl_tris(0, 23, 5.5, 6.5, 4.6, 3.8, 24)
     parts.append({
         "name": "Puck Front Shell (40x40x14 mm)",
         "color": "#94a3b8",
@@ -308,10 +315,10 @@ def build_modular_puck_hat_parts():
         "isShell": True,
         "tris": shell,
     })
-    # 7. Diffuser & Learn Button
+    # 8. Diffuser & Learn Button
     ui = []
-    ui += cyl_tris(0, 0, 13.5, 14.3, 4.0, 4.0, 24)
-    ui += cyl_tris(0, -8, 13.5, 15.0, 3.2, 3.0, 24)
+    ui += cyl_tris(0, 12.5, 5.5, 6.3, 4.0, 4.0, 24)
+    ui += cyl_tris(0, 2.5, 5.5, 7.0, 3.2, 3.0, 24)
     parts.append({
         "name": "LED Diffuser & Learn Button",
         "color": "#38bdf8",
