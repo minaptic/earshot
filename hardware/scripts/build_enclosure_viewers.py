@@ -220,6 +220,109 @@ def build_usba_hat_parts():
     return parts
 
 
+def build_modular_puck_hat_parts():
+    """Single 40x40x14 mm USB-C Puck + Snap-On USB-A Brick Dock Collar."""
+    parts = []
+    # 1. Bulk UL USB-A Wall Brick (28x28x30 mm + prongs)
+    brick = []
+    brick += box_tris(-14, 14, -14, 14, -34, -4)
+    brick += box_tris(-7, -5.5, -6, 6, -50, -34)
+    brick += box_tris(5.5, 7, -6, 6, -50, -34)
+    brick += box_tris(-7, 7, -3.5, 3.5, -4, -1)
+    parts.append({
+        "name": "Bulk UL USB-A Wall Brick",
+        "color": "#f8fafc",
+        "alpha": 0.95,
+        "explode": [0, -32, -24],
+        "isShell": False,
+        "tris": brick,
+    })
+    # 2. Snap-On Brick Collar + Rigid USB-A -> USB-C Interposer
+    collar = []
+    collar += hollow_box_tris(-16.5, 16.5, -16.5, 16.5, -14, 2, wall=2.0, open_top=True)
+    # Docking cradle lip at top
+    collar += box_tris(-21, 21, -21, -18.5, 0, 8)
+    parts.append({
+        "name": "Snap-On Brick Collar (Optional Dock)",
+        "color": "#475569",
+        "alpha": 0.92,
+        "explode": [0, -18, -12],
+        "isShell": True,
+        "tris": collar,
+    })
+    interposer = []
+    interposer += box_tris(-6, 6, -2.5, 2.5, -8, 2)   # Male USB-A plug
+    interposer += box_tris(-8, 8, -16, 4, 2, 3.6)     # Mini bridge PCB
+    interposer += box_tris(-4.2, 4.2, -18, -12, 3.6, 6.4)  # Male USB-C tongue
+    parts.append({
+        "name": "Rigid USB-A -> USB-C Bridge Stub",
+        "color": "#eab308",
+        "alpha": 1.0,
+        "explode": [0, -18, -2],
+        "isShell": False,
+        "tris": interposer,
+    })
+    # 3. Compact Puck Backplate (40x40x2.2 mm)
+    parts.append({
+        "name": "Puck Backplate (3M Strip Ready)",
+        "color": "#334155",
+        "alpha": 0.95,
+        "explode": [0, 0, -10],
+        "isShell": True,
+        "tris": box_tris(-20, 20, -20, 20, 0, 2.2),
+    })
+    # 4. Shared USB-C PCBA (34x34x1.6 mm)
+    pcb = []
+    pcb += box_tris(-17, 17, -17, 17, 2.6, 4.2)
+    pcb += box_tris(-4.5, 4.5, -19.5, -12, 4.2, 7.2)  # Recessed USB-C port
+    pcb += box_tris(-9, 9, -9, 4, 4.2, 7.2)           # ESP32-C6
+    pcb += box_tris(-2.0, 2.0, 9.0, 13.0, 4.2, 5.4)   # ICS-43434 mic
+    pcb += box_tris(-2.5, 2.5, -2.5, 2.5, 4.2, 5.8)   # SK6812 LED
+    pcb += box_tris(-2.5, 2.5, -10.5, -5.5, 4.2, 6.7) # Learn button
+    parts.append({
+        "name": "Shared EarShot PCBA (USB-C)",
+        "color": "#16a34a",
+        "alpha": 1.0,
+        "explode": [0, 0, 2],
+        "isShell": False,
+        "tris": pcb,
+    })
+    # 5. Acoustic ePTFE Mesh
+    parts.append({
+        "name": "Acoustic ePTFE Mesh Gasket",
+        "color": "#f59e0b",
+        "alpha": 0.95,
+        "explode": [0, 0, 14],
+        "isShell": False,
+        "tris": cyl_tris(0, 11, 11.5, 12.3, 3.8, 3.8, 24),
+    })
+    # 6. Compact Puck Front Shell (40x40x12 mm)
+    shell = []
+    shell += hollow_box_tris(-20, 20, -20, 20, 2.2, 13.5, wall=1.8, open_top=False)
+    shell += cyl_tris(0, 11, 13.5, 14.5, 4.6, 3.8, 24)
+    parts.append({
+        "name": "Puck Front Shell (40x40x14 mm)",
+        "color": "#94a3b8",
+        "alpha": 0.92,
+        "explode": [0, 0, 26],
+        "isShell": True,
+        "tris": shell,
+    })
+    # 7. Diffuser & Learn Button
+    ui = []
+    ui += cyl_tris(0, 0, 13.5, 14.3, 4.0, 4.0, 24)
+    ui += cyl_tris(0, -8, 13.5, 15.0, 3.2, 3.0, 24)
+    parts.append({
+        "name": "LED Diffuser & Learn Button",
+        "color": "#38bdf8",
+        "alpha": 0.95,
+        "explode": [0, 0, 38],
+        "isShell": False,
+        "tris": ui,
+    })
+    return parts
+
+
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -387,4 +490,10 @@ if __name__ == "__main__":
         "EarShot USB-A Brick Hat (35x35x52 mm)",
         "Slide-on acoustic hat over bulk UL USB-A wall brick",
         build_usba_hat_parts(),
+    )
+    write_viewer(
+        "earshot-modular-puck-hat-3d.html",
+        "EarShot Modular Puck + Brick Dock (40x40x14 mm)",
+        "Single USB-C PCBA SKU: docks onto USB-A brick collar OR mounts with 3M strip",
+        build_modular_puck_hat_parts(),
     )
