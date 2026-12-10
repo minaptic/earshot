@@ -84,7 +84,7 @@ static void save_slots_nvs(void)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_blob(h, "slots_v2", s_state.slots, sizeof(s_state.slots));
+        nvs_set_blob(h, "slots_v3", s_state.slots, sizeof(s_state.slots));
         nvs_set_u8(h, "sens", s_state.sensitivity);
         nvs_commit(h);
         nvs_close(h);
@@ -103,7 +103,7 @@ static void load_slots_nvs(void)
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         size_t sz = sizeof(s_state.slots);
-        if (nvs_get_blob(h, "slots_v2", s_state.slots, &sz) == ESP_OK) {
+        if (nvs_get_blob(h, "slots_v3", s_state.slots, &sz) == ESP_OK) {
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 s_state.slots[i].active = false;
             }
@@ -198,6 +198,8 @@ static void dsp_task(void *arg)
     uint32_t tone_start_ms = 0;
     uint32_t last_pulse_end_ms = 0;
     uint16_t active_freq = 0;
+    uint16_t pending_freq = 0;
+    uint8_t  pending_cnt = 0;
     float tone_peak_rms = 0.0f;
     int t3_pulses = 0;
     int t4_pulses = 0;
@@ -338,29 +340,66 @@ static void dsp_task(void *arg)
         }
 
         /* --- 1. Tonal Pulses: Learn Mode, Smoke T3, CO T4, Appliances, Doorbell --- */
+        bool note_ended = false;
+        bool legato_restart = false;
+        uint16_t ended_freq = active_freq;
+        uint16_t next_freq = f.peak_hz;
         if (is_tone && !tone_on) {
             tone_on = true;
             tone_start_ms = now_ms;
             active_freq = f.peak_hz;
+            pending_cnt = 0;
             tone_peak_rms = f.rms;
         } else if (is_tone && tone_on) {
             if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
+            /* Detect legato pitch change (> 100 Hz held for 2 consecutive frames) */
+            if (abs((int)f.peak_hz - (int)active_freq) >= 100) {
+                if (abs((int)f.peak_hz - (int)pending_freq) <= 65) {
+                    pending_cnt++;
+                } else {
+                    pending_freq = f.peak_hz;
+                    pending_cnt = 1;
+                }
+                if (pending_cnt >= 2 && (now_ms - tone_start_ms) >= 90) {
+                    note_ended = true;
+                    legato_restart = true;
+                    ended_freq = active_freq;
+                    next_freq = pending_freq;
+                    pending_cnt = 0;
+                }
+            } else {
+                pending_cnt = 0;
+            }
         } else if (!is_tone && tone_on) {
             tone_on = false;
+            pending_cnt = 0;
+            note_ended = true;
+            ended_freq = active_freq;
+        }
+
+        if (note_ended) {
             uint32_t dur_ms = now_ms - tone_start_ms;
             uint32_t gap_ms = tone_start_ms - last_pulse_end_ms;
             last_pulse_end_ms = now_ms;
+            uint16_t saved_freq = ended_freq;
+            float saved_rms = tone_peak_rms;
+            if (legato_restart) {
+                tone_start_ms = now_ms;
+                active_freq = next_freq;
+                tone_peak_rms = f.rms;
+            }
+            active_freq = legato_restart ? next_freq : saved_freq;
 
             if (s_state.learning && (int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                dur_ms >= 100 && active_freq >= 750 && tone_peak_rms >= 0.045f && s_state.learning_slot >= 0) {
+                dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.045f && s_state.learning_slot >= 0) {
                 if (learn_notes < EARSHOT_MAX_NOTES) {
-                    learn_hz[learn_notes] = active_freq;
+                    learn_hz[learn_notes] = saved_freq;
                     learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
-                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(tone_start_ms - learn_last_end_ms);
+                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(tone_start_ms > learn_last_end_ms ? (tone_start_ms - learn_last_end_ms) : 0);
                     learn_last_end_ms = now_ms;
                     learn_notes++;
                     ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
-                             learn_notes, EARSHOT_MAX_NOTES, active_freq, (unsigned long)dur_ms, learn_gap[learn_notes - 1]);
+                             learn_notes, EARSHOT_MAX_NOTES, saved_freq, (unsigned long)dur_ms, learn_gap[learn_notes - 1]);
                 }
                 if (learn_notes >= EARSHOT_MAX_NOTES) {
                     int slot = s_state.learning_slot;

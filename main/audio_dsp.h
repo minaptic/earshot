@@ -5,7 +5,7 @@
 #include "esp_err.h"
 
 #define EARSHOT_MAX_SLOTS       4
-#define EARSHOT_MAX_NOTES       4
+#define EARSHOT_MAX_NOTES       8
 #define EARSHOT_SLOT_NAME_LEN   24
 
 typedef struct {

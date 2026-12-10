@@ -23,9 +23,9 @@ static QueueHandle_t s_melody_q = NULL;
 
 typedef struct {
     uint8_t  count;
-    uint16_t hz[4];
-    uint16_t dur_ms[4];
-    uint16_t gap_ms[4];
+    uint16_t hz[8];
+    uint16_t dur_ms[8];
+    uint16_t gap_ms[8];
 } melody_req_t;
 
 static rmt_channel_handle_t s_rmt_chan = NULL;
@@ -85,7 +85,7 @@ void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
 {
     if (!s_melody_q || count == 0) return;
     melody_req_t req = {0};
-    req.count = (count > 4) ? 4 : count;
+    req.count = (count > 8) ? 8 : count;
     for (uint8_t i = 0; i < req.count; i++) {
         req.hz[i] = hz[i];
         req.dur_ms[i] = (dur_ms[i] < 60) ? 60 : (dur_ms[i] > 1500 ? 1500 : dur_ms[i]);
