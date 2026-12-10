@@ -60,6 +60,7 @@ esp_err_t audio_dsp_configure_slot(int slot_idx, bool enabled, const char *name,
 esp_err_t audio_dsp_delete_slot(int slot_idx);
 void audio_dsp_clear_alarms(void);
 void audio_dsp_set_sensitivity(uint8_t sensitivity);
+void audio_dsp_mute_ms(uint32_t ms);
 
 /* Bench test helper: simulates alarms, slots, or Tier-1 acoustic events */
 void audio_dsp_simulate_event(const char *kind, int slot_idx);

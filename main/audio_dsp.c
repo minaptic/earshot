@@ -30,6 +30,7 @@ static audio_event_cb_t s_event_cb = NULL;
 
 static uint32_t s_learn_deadline_tick = 0;
 static uint32_t s_learn_arm_tick = 0;
+static volatile uint32_t s_mute_until_tick = 0;
 static uint32_t s_slot_clear_tick[EARSHOT_MAX_SLOTS] = {0};
 static uint32_t s_doorbell_clear_tick = 0;
 static uint32_t s_bark_clear_tick = 0;
@@ -311,6 +312,10 @@ static void dsp_task(void *arg)
             if (noise_floor < 0.001f) noise_floor = 0.001f;
         }
         if ((now_ms - boot_ms) < 1500) continue;
+        if ((int32_t)(xTaskGetTickCount() - s_mute_until_tick) < 0) {
+            tone_on = false;
+            continue;
+        }
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         float sens_scale = 1.6f - (float)s_state.sensitivity * 0.08f; /* 0.8 .. 1.52 */
@@ -676,6 +681,14 @@ void audio_dsp_set_sensitivity(uint8_t sensitivity)
     s_state.sensitivity = sensitivity;
     save_slots_nvs();
     xSemaphoreGive(s_lock);
+}
+
+void audio_dsp_mute_ms(uint32_t ms)
+{
+    uint32_t until = xTaskGetTickCount() + pdMS_TO_TICKS(ms);
+    if ((int32_t)(until - s_mute_until_tick) > 0) {
+        s_mute_until_tick = until;
+    }
 }
 
 void audio_dsp_simulate_event(const char *kind, int slot_idx)

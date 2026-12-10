@@ -22,3 +22,5 @@ void status_led_set_rgb(uint8_t r, uint8_t g, uint8_t b);
 void status_led_set_state(earshot_led_state_t state);
 void status_led_blink_count(earshot_led_state_t state, uint8_t count);
 void status_led_chime(uint32_t freq_hz, uint32_t duration_ms);
+void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
+                           const uint16_t *gap_ms, uint8_t count);

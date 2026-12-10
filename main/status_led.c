@@ -19,6 +19,14 @@ static int s_buzzer_gpio = -1;
 static button_short_cb_t s_short_cb = NULL;
 static button_long_cb_t s_long_cb = NULL;
 static QueueHandle_t s_btn_q = NULL;
+static QueueHandle_t s_melody_q = NULL;
+
+typedef struct {
+    uint8_t  count;
+    uint16_t hz[4];
+    uint16_t dur_ms[4];
+    uint16_t gap_ms[4];
+} melody_req_t;
 
 static rmt_channel_handle_t s_rmt_chan = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
@@ -62,12 +70,44 @@ void status_led_set_rgb(uint8_t r, uint8_t g, uint8_t b)
 void status_led_chime(uint32_t freq_hz, uint32_t duration_ms)
 {
     if (s_buzzer_gpio < 0 || freq_hz == 0) return;
+    if (freq_hz < 200) freq_hz = 200;
+    if (freq_hz > 6000) freq_hz = 6000;
     ledc_set_freq(BUZZER_LEDC_MODE, BUZZER_LEDC_TIMER, freq_hz);
     ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, 256);
     ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
     vTaskDelay(pdMS_TO_TICKS(duration_ms));
     ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, 0);
     ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
+}
+
+void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
+                           const uint16_t *gap_ms, uint8_t count)
+{
+    if (!s_melody_q || count == 0) return;
+    melody_req_t req = {0};
+    req.count = (count > 4) ? 4 : count;
+    for (uint8_t i = 0; i < req.count; i++) {
+        req.hz[i] = hz[i];
+        req.dur_ms[i] = (dur_ms[i] < 60) ? 60 : (dur_ms[i] > 1500 ? 1500 : dur_ms[i]);
+        req.gap_ms[i] = (gap_ms[i] > 1500) ? 1500 : gap_ms[i];
+    }
+    xQueueOverwrite(s_melody_q, &req);
+}
+
+static void melody_task(void *arg)
+{
+    melody_req_t req;
+    while (1) {
+        if (xQueueReceive(s_melody_q, &req, portMAX_DELAY)) {
+            vTaskDelay(pdMS_TO_TICKS(150));
+            for (uint8_t i = 0; i < req.count; i++) {
+                if (i > 0 && req.gap_ms[i] > 0) {
+                    vTaskDelay(pdMS_TO_TICKS(req.gap_ms[i]));
+                }
+                status_led_chime(req.hz[i], req.dur_ms[i]);
+            }
+        }
+    }
 }
 
 void status_led_set_state(earshot_led_state_t state)
@@ -201,7 +241,9 @@ esp_err_t status_led_init(int rgb_gpio, int btn_gpio, int buzzer_gpio,
     gpio_config(&bcfg);
     gpio_isr_handler_add(btn_gpio, btn_isr, NULL);
 
+    s_melody_q = xQueueCreate(1, sizeof(melody_req_t));
     xTaskCreate(led_anim_task, "led_anim", 2048, NULL, 3, NULL);
+    xTaskCreate(melody_task, "melody_task", 2048, NULL, 3, NULL);
     xTaskCreate(button_task, "btn_task", 3072, NULL, 5, NULL);
     ESP_LOGI(TAG, "Status LED (GPIO%d), Button (GPIO%d), Buzzer (GPIO%d) ready",
              rgb_gpio, btn_gpio, buzzer_gpio);
