@@ -80,14 +80,21 @@ void esp_zb_app_signal_handler(esp_zb_app_signal_t *signal_struct)
         if (err_status == ESP_OK) {
             s_zb_connected = true;
             status_led_set_state(LED_STATE_IDLE);
-            ESP_LOGI(TAG, "Joined Zigbee network!");
+            ESP_LOGI(TAG, "Joined Zigbee network! (PAN: 0x%04hx, Ch: %d, Short: 0x%04hx)",
+                     esp_zb_get_pan_id(), esp_zb_get_current_channel(), esp_zb_get_short_address());
         } else {
             s_zb_connected = false;
+            ESP_LOGI(TAG, "Network steering failed (%s) — retrying in 2s...", esp_err_to_name(err_status));
             esp_zb_scheduler_alarm((esp_zb_callback_t)bdb_start_top_level_commissioning_cb,
                                    ESP_ZB_BDB_MODE_NETWORK_STEERING, 2000);
         }
         break;
+    case ESP_ZB_ZDO_SIGNAL_LEAVE:
+        ESP_LOGW(TAG, "ZDO Leave! status=%s", esp_err_to_name(err_status));
+        break;
     default:
+        ESP_LOGI(TAG, "ZDO signal: %s (0x%x), status: %s",
+                 esp_zb_zdo_signal_to_string(sig_type), sig_type, esp_err_to_name(err_status));
         break;
     }
 }

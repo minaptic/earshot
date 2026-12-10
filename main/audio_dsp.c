@@ -14,16 +14,11 @@ static const char *TAG = "AUDIO_DSP";
 static const char *NVS_NS = "earshot_dsp";
 
 #define SAMPLE_RATE_HZ       16000
-#define FRAME_SAMPLES        320     /* 20 ms per frame */
-#define NUM_GOERTZEL_BINS    14
+#define FRAME_SAMPLES        256     /* 16 ms per frame, exact power-of-2 for 256-pt FFT (62.5 Hz/bin) */
+#define FFT_BINS             (FRAME_SAMPLES / 2)
 #define LEARN_TIMEOUT_MS     15000
 #define EVENT_HOLD_MS        5000
 #define WATER_HOLD_TRIG_MS   30000   /* 30s continuous hiss -> running water alert */
-
-/* Covers doorbell chimes (523-988 Hz), appliances (1.2-4.4 kHz), and UL 217/2034 (2.8-3.7 kHz) */
-static const uint16_t k_bin_freqs[NUM_GOERTZEL_BINS] = {
-    523, 659, 784, 988, 1200, 1500, 2000, 2400, 2800, 3100, 3400, 3700, 4000, 4400
-};
 
 static i2s_chan_handle_t s_rx_chan = NULL;
 static SemaphoreHandle_t s_lock = NULL;
@@ -34,17 +29,53 @@ static audio_learn_cb_t s_learn_cb = NULL;
 static audio_event_cb_t s_event_cb = NULL;
 
 static uint32_t s_learn_deadline_tick = 0;
+static uint32_t s_learn_arm_tick = 0;
 static uint32_t s_slot_clear_tick[EARSHOT_MAX_SLOTS] = {0};
 static uint32_t s_doorbell_clear_tick = 0;
 static uint32_t s_bark_clear_tick = 0;
 
-static float s_goertzel_coeff[NUM_GOERTZEL_BINS];
+static float s_hann[FRAME_SAMPLES];
+static float s_fft_re[FRAME_SAMPLES];
+static float s_fft_im[FRAME_SAMPLES];
 
-static void init_goertzel_coeffs(void)
+static void init_fft_tables(void)
 {
-    for (int i = 0; i < NUM_GOERTZEL_BINS; i++) {
-        float omega = 2.0f * (float)M_PI * (float)k_bin_freqs[i] / (float)SAMPLE_RATE_HZ;
-        s_goertzel_coeff[i] = 2.0f * cosf(omega);
+    for (int i = 0; i < FRAME_SAMPLES; i++) {
+        s_hann[i] = 0.5f * (1.0f - cosf(2.0f * (float)M_PI * (float)i / (float)(FRAME_SAMPLES - 1)));
+    }
+}
+
+static void fft_256(float *re, float *im)
+{
+    /* Bit-reversal permutation */
+    int j = 0;
+    for (int i = 0; i < FRAME_SAMPLES; i++) {
+        if (i < j) {
+            float tr = re[i]; re[i] = re[j]; re[j] = tr;
+            float ti = im[i]; im[i] = im[j]; im[j] = ti;
+        }
+        int m = FRAME_SAMPLES >> 1;
+        while (m >= 1 && j >= m) { j -= m; m >>= 1; }
+        j += m;
+    }
+    /* Cooley-Tukey radix-2 DIT */
+    for (int len = 2; len <= FRAME_SAMPLES; len <<= 1) {
+        float ang = -2.0f * (float)M_PI / (float)len;
+        float wlen_r = cosf(ang), wlen_i = sinf(ang);
+        for (int i = 0; i < FRAME_SAMPLES; i += len) {
+            float wr = 1.0f, wi = 0.0f;
+            int half = len >> 1;
+            for (int k = 0; k < half; k++) {
+                int u = i + k, v = u + half;
+                float tr = re[v] * wr - im[v] * wi;
+                float ti = re[v] * wi + im[v] * wr;
+                re[v] = re[u] - tr; im[v] = im[u] - ti;
+                re[u] += tr;        im[u] += ti;
+                float nwr = wr * wlen_r - wi * wlen_i;
+                wi = wr * wlen_i + wi * wlen_r;
+                wr = nwr;
+            }
+        }
     }
 }
 
@@ -95,6 +126,13 @@ typedef struct {
 
 static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
 {
+    /* Remove MEMS DC offset before computing RMS/ZCR/crest */
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        sum += (double)pcm[i];
+    }
+    float dc_mean = (float)(sum / (double)n) / 32768.0f;
+
     double total_energy = 1e-9;
     double hf_energy = 0.0;
     float peak_abs = 0.0f;
@@ -102,7 +140,7 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     int zero_crossings = 0;
 
     for (size_t i = 0; i < n; i++) {
-        float x = (float)pcm[i] / 32768.0f;
+        float x = ((float)pcm[i] / 32768.0f) - dc_mean;
         float ax = fabsf(x);
         if (ax > peak_abs) peak_abs = ax;
         total_energy += (double)x * (double)x;
@@ -114,31 +152,32 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
             zero_crossings++;
         }
         prev_x = x;
+
+        s_fft_re[i] = x * s_hann[i];
+        s_fft_im[i] = 0.0f;
     }
 
     double avg_energy = total_energy / (double)n;
     float rms = (float)sqrt(avg_energy);
 
+    fft_256(s_fft_re, s_fft_im);
+
+    /* Search 437 Hz .. 5500 Hz (bins 7 .. 88 at 62.5 Hz/bin) */
     double best_power = 0.0;
-    uint16_t best_freq = 0;
-    for (int b = 0; b < NUM_GOERTZEL_BINS; b++) {
-        float coeff = s_goertzel_coeff[b];
-        float q1 = 0.0f, q2 = 0.0f;
-        for (size_t i = 0; i < n; i++) {
-            float x = (float)pcm[i] / 32768.0f;
-            float q0 = coeff * q1 - q2 + x;
-            q2 = q1;
-            q1 = q0;
-        }
-        double p = (double)(q1 * q1 + q2 * q2 - coeff * q1 * q2) / ((double)n * (double)n);
+    double sum_bin_power = 1e-12;
+    int best_bin = 0;
+    for (int b = 7; b <= 88; b++) {
+        double p = (double)s_fft_re[b] * (double)s_fft_re[b] + (double)s_fft_im[b] * (double)s_fft_im[b];
+        sum_bin_power += p;
         if (p > best_power) {
             best_power = p;
-            best_freq = k_bin_freqs[b];
+            best_bin = b;
         }
     }
+    double avg_bin_power = sum_bin_power / (double)(88 - 7 + 1);
 
-    out->peak_hz = best_freq;
-    out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_energy * 0.01 + 1e-12)));
+    out->peak_hz = (uint16_t)(best_bin * (SAMPLE_RATE_HZ / FRAME_SAMPLES));
+    out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_bin_power + 1e-12)));
     out->rms = rms;
     out->crest = (rms > 1e-5f) ? (peak_abs / rms) : 1.0f;
     out->hf_ratio = (float)(hf_energy / total_energy);
@@ -150,13 +189,15 @@ static void dsp_task(void *arg)
     int32_t raw_buf[FRAME_SAMPLES];
     int16_t pcm_buf[FRAME_SAMPLES];
 
-    float noise_floor = 0.004f;
+    float noise_floor = 0.01f;
+    uint32_t boot_ms = xTaskGetTickCount() * portTICK_PERIOD_MS;
 
     /* Tone / cadence state */
     bool tone_on = false;
     uint32_t tone_start_ms = 0;
     uint32_t last_pulse_end_ms = 0;
     uint16_t active_freq = 0;
+    float tone_peak_rms = 0.0f;
     int t3_pulses = 0;
     int t4_pulses = 0;
 
@@ -181,7 +222,7 @@ static void dsp_task(void *arg)
 
     while (1) {
         size_t bytes_read = 0;
-        esp_err_t err = i2s_channel_read(s_rx_chan, raw_buf, sizeof(raw_buf), &bytes_read, pdMS_TO_TICKS(100));
+        esp_err_t err = i2s_channel_read(s_rx_chan, raw_buf, sizeof(raw_buf), &bytes_read, pdMS_TO_TICKS(500));
         uint32_t now_ms = xTaskGetTickCount() * portTICK_PERIOD_MS;
 
         /* Expire pulsed states & learn timeout */
@@ -214,6 +255,11 @@ static void dsp_task(void *arg)
         }
 
         if (err != ESP_OK || bytes_read < sizeof(raw_buf)) {
+            static uint32_t s_err_log_ms = 0;
+            if ((now_ms - s_err_log_ms) >= 2000) {
+                s_err_log_ms = now_ms;
+                ESP_LOGW(TAG, "i2s_channel_read err=%s bytes=%u", esp_err_to_name(err), (unsigned)bytes_read);
+            }
             continue;
         }
 
@@ -229,6 +275,7 @@ static void dsp_task(void *arg)
             noise_floor = noise_floor * 0.98f + f.rms * 0.02f;
             if (noise_floor < 0.001f) noise_floor = 0.001f;
         }
+        if ((now_ms - boot_ms) < 1500) continue;
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         float sens_scale = 1.6f - (float)s_state.sensitivity * 0.08f; /* 0.8 .. 1.52 */
@@ -240,18 +287,31 @@ static void dsp_task(void *arg)
         bool above_floor = (f.rms > noise_floor * (2.2f * sens_scale));
         bool is_tone = (f.snr_db >= thresh_db) && above_floor;
 
+        if (s_state.learning) {
+            static uint32_t s_last_dbg_ms = 0;
+            if ((now_ms - s_last_dbg_ms) >= 500) {
+                s_last_dbg_ms = now_ms;
+                ESP_LOGI(TAG, "LEARN: rms=%.4f floor=%.4f peak=%uHz snr=%.1fdB (thresh=%.1fdB)",
+                         f.rms, noise_floor, f.peak_hz, f.snr_db, thresh_db);
+            }
+        }
+
         /* --- 1. Tonal Pulses: Learn Mode, Smoke T3, CO T4, Appliances, Doorbell --- */
         if (is_tone && !tone_on) {
             tone_on = true;
             tone_start_ms = now_ms;
             active_freq = f.peak_hz;
+            tone_peak_rms = f.rms;
+        } else if (is_tone && tone_on) {
+            if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
         } else if (!is_tone && tone_on) {
             tone_on = false;
             uint32_t dur_ms = now_ms - tone_start_ms;
             uint32_t gap_ms = tone_start_ms - last_pulse_end_ms;
             last_pulse_end_ms = now_ms;
 
-            if (s_state.learning && dur_ms >= 60 && s_state.learning_slot >= 0) {
+            if (s_state.learning && (int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
+                dur_ms >= 120 && active_freq >= 750 && tone_peak_rms >= 0.045f && s_state.learning_slot >= 0) {
                 int slot = s_state.learning_slot;
                 s_state.slots[slot].enabled = true;
                 s_state.slots[slot].target_hz = active_freq;
@@ -327,9 +387,9 @@ static void dsp_task(void *arg)
             }
         }
 
-        /* --- 2. Glass Break (Stage 1: Impulse + Stage 2: Broadband HF Shatter) --- */
+        /* --- 2. Glass Break (Stage 1: Sharp Impulse + Stage 2: Broadband HF Shatter) --- */
         if (!glass_armed) {
-            if (f.rms > noise_floor * (6.0f * sens_scale) && f.crest > 3.6f && f.hf_ratio > 0.30f) {
+            if (f.rms > noise_floor * (10.0f * sens_scale) && f.crest > 4.4f && f.hf_ratio > 0.35f) {
                 glass_armed = true;
                 glass_arm_ms = now_ms;
                 glass_shatter_ms = 0;
@@ -414,10 +474,12 @@ esp_err_t audio_dsp_init(int bclk_gpio, int ws_gpio, int sd_gpio,
     s_slot_cb = slot_cb;
     s_learn_cb = learn_cb;
     s_event_cb = event_cb;
-    init_goertzel_coeffs();
+    init_fft_tables();
     load_slots_nvs();
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+    chan_cfg.dma_desc_num = 6;
+    chan_cfg.dma_frame_num = FRAME_SAMPLES;
     esp_err_t err = i2s_new_channel(&chan_cfg, NULL, &s_rx_chan);
     if (err != ESP_OK) return err;
 
@@ -444,8 +506,8 @@ esp_err_t audio_dsp_init(int bclk_gpio, int ws_gpio, int sd_gpio,
     }
 
     s_state.mic_ready = true;
-    xTaskCreate(dsp_task, "audio_dsp", 4096, NULL, 6, NULL);
-    ESP_LOGI(TAG, "I2S MEMS DSP started (16kHz, 14-bin Goertzel + Glass/Doorbell/Water/Bark)");
+    xTaskCreate(dsp_task, "audio_dsp", 6144, NULL, 6, NULL);
+    ESP_LOGI(TAG, "I2S MEMS DSP started (16kHz, 256-pt FFT + Glass/Doorbell/Water/Bark)");
     return ESP_OK;
 }
 
@@ -465,6 +527,7 @@ esp_err_t audio_dsp_start_learn(int slot_idx, const char *name)
     }
     s_state.learning = true;
     s_state.learning_slot = slot_idx;
+    s_learn_arm_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
     s_learn_deadline_tick = xTaskGetTickCount() + pdMS_TO_TICKS(LEARN_TIMEOUT_MS);
     xSemaphoreGive(s_lock);
     return ESP_OK;

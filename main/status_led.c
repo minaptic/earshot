@@ -51,9 +51,10 @@ static esp_err_t ws2812_init(int gpio_num)
 void status_led_set_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
     if (!s_rmt_chan || !s_bytes_enc) return;
-    uint8_t grb[3] = { g, r, b };
+    /* SK6812 RGBW expects 4-byte GRBW order */
+    uint8_t grbw[4] = { g, r, b, 0 };
     rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
-    if (rmt_transmit(s_rmt_chan, s_bytes_enc, grb, sizeof(grb), &tx_cfg) == ESP_OK) {
+    if (rmt_transmit(s_rmt_chan, s_bytes_enc, grbw, sizeof(grbw), &tx_cfg) == ESP_OK) {
         rmt_tx_wait_all_done(s_rmt_chan, 50);
     }
 }
@@ -72,8 +73,10 @@ void status_led_chime(uint32_t freq_hz, uint32_t duration_ms)
 void status_led_set_state(earshot_led_state_t state)
 {
     s_state = state;
-    if (state == LED_STATE_LEARN_OK || state == LED_STATE_APPLIANCE_HIT) {
-        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(2000);
+    if (state == LED_STATE_LEARN_OK) {
+        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
+    } else if (state == LED_STATE_APPLIANCE_HIT) {
+        s_flash_until_tick = xTaskGetTickCount() + pdMS_TO_TICKS(500);
     }
 }
 
@@ -90,28 +93,28 @@ static void led_anim_task(void *arg)
 
         switch (st) {
         case LED_STATE_IDLE:
-            status_led_set_rgb(0, 6, 2); /* Subtle heartbeat dim teal */
+            status_led_set_rgb(0, 0, 0); /* OFF when idle/connected */
             vTaskDelay(pdMS_TO_TICKS(250));
             break;
         case LED_STATE_PAIRING:
-            status_led_set_rgb(0, (step % 2) ? 40 : 8, (step % 2) ? 60 : 12);
-            vTaskDelay(pdMS_TO_TICKS(250));
+            status_led_set_rgb(0, 0, (step % 2) ? 60 : 0); /* Slow BLUE blink */
+            vTaskDelay(pdMS_TO_TICKS(500));
             break;
         case LED_STATE_LEARNING:
-            status_led_set_rgb((step % 2) ? 80 : 16, (step % 2) ? 40 : 8, 0);
-            vTaskDelay(pdMS_TO_TICKS(200));
+            status_led_set_rgb(90, 45, 0); /* Solid AMBER */
+            vTaskDelay(pdMS_TO_TICKS(150));
             break;
         case LED_STATE_LEARN_OK:
-            status_led_set_rgb(0, (step % 2) ? 90 : 0, 0);
+            status_led_set_rgb(0, 100, 0); /* Solid GREEN (1s) */
             vTaskDelay(pdMS_TO_TICKS(150));
             break;
         case LED_STATE_APPLIANCE_HIT:
-            status_led_set_rgb(0, (step % 2) ? 80 : 0, (step % 2) ? 90 : 0);
+            status_led_set_rgb(80, 80, 80); /* Brief WHITE flash (0.5s) */
             vTaskDelay(pdMS_TO_TICKS(150));
             break;
         case LED_STATE_ALARM:
-            status_led_set_rgb((step % 2) ? 140 : 0, 0, 0);
-            vTaskDelay(pdMS_TO_TICKS(120));
+            status_led_set_rgb((step % 2) ? 140 : 0, 0, 0); /* Fast RED blink */
+            vTaskDelay(pdMS_TO_TICKS(150));
             break;
         }
         step++;
@@ -144,6 +147,7 @@ static void button_task(void *arg)
                 }
             }
             if (!long_fired && s_short_cb) {
+                ESP_LOGI(TAG, "Button short press (GPIO%d)", s_btn_gpio);
                 s_short_cb();
             }
         }

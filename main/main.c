@@ -87,6 +87,7 @@ static void on_button_short(void)
             break;
         }
     }
+    ESP_LOGI(TAG, "Entering LEARN mode for slot %d", target_slot);
     status_led_set_state(LED_STATE_LEARNING);
     audio_dsp_start_learn(target_slot, NULL);
     ble_prov_start_window(300);
