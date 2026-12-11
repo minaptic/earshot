@@ -42,13 +42,14 @@ LCSC_MAP = {
     ("100k", "R_0603_1608Metric"): "C25803",
 }
 
-# PilotLight-verified JLCPCB CPL rotation offsets (always confirm polarized parts in JLCPCB 2D/3D preview!)
-# Note: Buzzer_MLT-8530_8.5x8.5mm matches Huaneng MLT-8530 datasheet p.4 (pads 1/2 left, sound port right) at 0 deg.
+# JLCPCB CPL rotation offsets (measured in JLCPCB's 2D/3D placement preview; CCW-positive, -90 == 270 == 90 deg CW):
 ROT_FIX = {
     "SOT-23": 180,
     "SOT-23-5": -90,
     "SOT-23-6": -90,
     "LED_SKC6812RGBW_5050_BottomPad": 180,
+    "InvenSense_ICS-43434-6_3.5x2.65mm": -90,
+    "Buzzer_MLT-8530_8.5x8.5mm": -90,
 }
 
 
