@@ -662,7 +662,9 @@ static void dsp_task(void *arg)
                             sl->active = true;
                             sl->trigger_count++;
                             s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
+                            xSemaphoreGive(s_lock);
                             if (s_slot_cb) s_slot_cb(i, true, saved_freq);
+                            goto next_frame;
                         } else {
                             slot_match_idx[i] = idx;
                         }
@@ -761,6 +763,8 @@ static void dsp_task(void *arg)
         }
 
         xSemaphoreGive(s_lock);
+    next_frame:
+        ;
     }
 }
 
