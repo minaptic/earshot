@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
+#include "driver/usb_serial_jtag.h"
 #include "audio_dsp.h"
 #include "status_led.h"
 #include "zigbee_node.h"
@@ -128,17 +129,18 @@ static void on_button_long(void)
 
 static void serial_cmd_task(void *arg)
 {
+    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    usb_serial_jtag_driver_install(&cfg);
+    uint8_t c = 0;
     while (1) {
-        int c = getchar();
-        if (c == 'R') {
+        int n = usb_serial_jtag_read_bytes(&c, 1, pdMS_TO_TICKS(100));
+        if (n > 0 && c == 'R') {
             status_led_set_rgb(0, 0, 90);
             printf("PCM:BEGIN\n");
             fflush(stdout);
             audio_dsp_dump_pcm(375); /* 6.0s @ 16 kHz */
             vTaskDelay(pdMS_TO_TICKS(6200));
             status_led_set_rgb(0, 0, 0);
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(50));
         }
     }
 }
