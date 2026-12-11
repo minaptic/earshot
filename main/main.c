@@ -150,13 +150,16 @@ static void serial_cmd_task(void *arg)
         } else if (n > 0 && c == 'S') {
             audio_dsp_state_t st = {0};
             audio_dsp_get_state(&st);
+            char buf[160];
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 earshot_slot_t *sl = &st.slots[i];
-                ESP_LOGI(TAG, "SLOT %d [%s] en=%d notes=%u trig=%lu",
-                         i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
+                int len = snprintf(buf, sizeof(buf), "SLOT %d [%s] en=%d notes=%u trig=%lu\n",
+                                   i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
+                usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
                 for (int k = 0; k < sl->note_count && k < EARSHOT_MAX_NOTES; k++) {
-                    ESP_LOGI(TAG, "  n%d: %uHz dur=%ums gap=%ums",
-                             k + 1, sl->note_hz[k], sl->note_dur_ms[k], sl->note_gap_ms[k]);
+                    len = snprintf(buf, sizeof(buf), "  n%d: %uHz dur=%ums gap=%ums\n",
+                                   k + 1, sl->note_hz[k], sl->note_dur_ms[k], sl->note_gap_ms[k]);
+                    usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
                 }
             }
         }
