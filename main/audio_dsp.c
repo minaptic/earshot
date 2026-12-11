@@ -572,8 +572,8 @@ static void dsp_task(void *arg)
                 continue;
             }
 
-            /* UL 217 T3 Smoke (3 identical-pitch pulses: 500ms ON / 500ms OFF, 2.6-3.8 kHz) */
-            if (saved_freq >= 2600 && saved_freq <= 3800 && dur_ms >= 300 && dur_ms <= 750) {
+            /* UL 217 T3 Smoke (3 identical-pitch pulses: 500ms ON / 500ms OFF, 2.9-3.6 kHz) */
+            if (saved_freq >= 2900 && saved_freq <= 3600 && dur_ms >= 300 && dur_ms <= 750) {
                 if (t3_pulses > 0 && gap_ms >= 250 && gap_ms <= 800 && abs((int)saved_freq - (int)t3_freq) <= 60) {
                     t3_pulses++;
                 } else {
@@ -592,9 +592,9 @@ static void dsp_task(void *arg)
                 t3_pulses = 0;
             }
 
-            /* UL 2034 T4 CO (4 identical-pitch pulses: 100ms ON / 100ms OFF, 2.6-3.8 kHz) */
-            if (saved_freq >= 2600 && saved_freq <= 3800 && dur_ms >= 60 && dur_ms <= 220) {
-                if (t4_pulses > 0 && gap_ms >= 40 && gap_ms <= 250 && abs((int)saved_freq - (int)t4_freq) <= 60) {
+            /* UL 2034 T4 CO (4 identical-pitch pulses: 100ms ON / 100ms OFF, 2.9-3.6 kHz) */
+            if (saved_freq >= 2900 && saved_freq <= 3600 && dur_ms >= 70 && dur_ms <= 160) {
+                if (t4_pulses > 0 && gap_ms >= 50 && gap_ms <= 160 && abs((int)saved_freq - (int)t4_freq) <= 60) {
                     t4_pulses++;
                 } else {
                     t4_pulses = 1;

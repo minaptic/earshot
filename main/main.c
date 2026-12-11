@@ -145,6 +145,18 @@ static void serial_cmd_task(void *arg)
             audio_dsp_dump_pcm(625); /* 10.0s @ 16 kHz */
             vTaskDelay(pdMS_TO_TICKS(10200));
             status_led_set_state(LED_STATE_IDLE);
+        } else if (n > 0 && c == 'S') {
+            audio_dsp_state_t st = {0};
+            audio_dsp_get_state(&st);
+            for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
+                earshot_slot_t *sl = &st.slots[i];
+                ESP_LOGI(TAG, "SLOT %d [%s] en=%d notes=%u trig=%lu",
+                         i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
+                for (int k = 0; k < sl->note_count && k < EARSHOT_MAX_NOTES; k++) {
+                    ESP_LOGI(TAG, "  n%d: %uHz dur=%ums gap=%ums",
+                             k + 1, sl->note_hz[k], sl->note_dur_ms[k], sl->note_gap_ms[k]);
+                }
+            }
         }
     }
 }
