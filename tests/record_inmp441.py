@@ -15,11 +15,11 @@ def main():
     s.reset_input_buffer()
     s.write(b"R\n")
     s.flush()
-    print(f"Recording 6s from {port} -> {out_path} ...", flush=True)
+    print(f"Recording 10s from {port} -> {out_path} ...", flush=True)
 
     pcm_chunks = []
     t0 = time.time()
-    while time.time() - t0 < 12.0:
+    while time.time() - t0 < 16.0:
         line = s.readline().decode(errors="ignore").strip()
         if not line:
             continue

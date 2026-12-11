@@ -138,12 +138,12 @@ static void serial_cmd_task(void *arg)
     while (1) {
         int n = usb_serial_jtag_read_bytes(&c, 1, pdMS_TO_TICKS(100));
         if (n > 0 && c == 'R') {
-            status_led_set_rgb(0, 0, 90);
+            status_led_set_state(LED_STATE_LEARNING);
             printf("PCM:BEGIN\n");
             fflush(stdout);
-            audio_dsp_dump_pcm(375); /* 6.0s @ 16 kHz */
-            vTaskDelay(pdMS_TO_TICKS(6200));
-            status_led_set_rgb(0, 0, 0);
+            audio_dsp_dump_pcm(625); /* 10.0s @ 16 kHz */
+            vTaskDelay(pdMS_TO_TICKS(10200));
+            status_led_set_state(LED_STATE_IDLE);
         }
     }
 }
