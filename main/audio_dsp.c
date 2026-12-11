@@ -656,12 +656,16 @@ static void dsp_task(void *arg)
                     uint32_t min_d = (exp_dur * 30) / 100;
                     uint32_t max_d = (exp_dur * 250) / 100 + 120;
                     if (min_d < 60) min_d = 60;
-                    uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
+                    /* 3.5% pitch tolerance (~65 Hz @ 1900 Hz): wider than pitch jitter, narrower than a 5.95% semitone */
+                    uint16_t tol = (uint16_t)((uint32_t)exp_hz * 35 / 1000);
+                    if (tol < 45) tol = 45;
+                    if (tol > 95) tol = 95;
 
                     bool matched = (abs((int)saved_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d);
-                    /* Allow skipping 1 quiet/dropped note in melodies >= 4 notes */
+                    /* Allow skipping up to 1-2 quiet/dropped notes in longer melodies */
                     bool skip_matched = false;
-                    if (!matched && ncount >= 4 && (idx + 1) < ncount && (slot_match_hits[i] + 1 >= idx)) {
+                    uint8_t max_skips = (ncount >= 6) ? 2 : (ncount >= 4 ? 1 : 0);
+                    if (!matched && max_skips > 0 && (idx + 1) < ncount && (slot_match_hits[i] + max_skips > idx)) {
                         uint16_t next_hz = sl->note_hz[idx + 1] ? sl->note_hz[idx + 1] : sl->target_hz;
                         if (abs((int)saved_freq - (int)next_hz) <= tol && dur_ms >= 60) {
                             skip_matched = true;
@@ -672,7 +676,7 @@ static void dsp_task(void *arg)
                         slot_last_end_ms[i] = end_ms;
                         slot_match_hits[i]++;
                         idx += skip_matched ? 2 : 1;
-                        uint8_t req_hits = (ncount >= 5) ? (ncount - 1) : ncount;
+                        uint8_t req_hits = (ncount >= 6) ? (ncount - 2) : ((ncount >= 4) ? (ncount - 1) : ncount);
                         if (idx >= ncount || slot_match_hits[i] >= req_hits) {
                             slot_match_idx[i] = 0;
                             slot_match_hits[i] = 0;
