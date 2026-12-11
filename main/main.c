@@ -138,6 +138,7 @@ static void serial_cmd_task(void *arg)
     while (1) {
         int n = usb_serial_jtag_read_bytes(&c, 1, pdMS_TO_TICKS(100));
         if (n > 0 && c == 'R') {
+            audio_dsp_mute_ms(10200);
             status_led_set_state(LED_STATE_LEARNING);
             printf("PCM:BEGIN\n");
             fflush(stdout);
