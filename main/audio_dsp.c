@@ -367,9 +367,9 @@ static void dsp_task(void *arg)
             tone_peak_rms = f.rms;
         } else if (is_tone && tone_on) {
             if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
-            /* Detect legato pitch change (>= 8% relative shift held for 2 frames) */
-            float shift_thresh = freq_ema * 0.08f;
-            if (shift_thresh < 60.0f) shift_thresh = 60.0f;
+            /* Detect legato pitch change (>= 6% relative shift held for 2 frames) */
+            float shift_thresh = freq_ema * 0.06f;
+            if (shift_thresh < 50.0f) shift_thresh = 50.0f;
             if (fabsf((float)f.peak_hz - freq_ema) >= shift_thresh) {
                 if (abs((int)f.peak_hz - (int)pending_freq) <= 65) {
                     pending_cnt++;
@@ -386,8 +386,11 @@ static void dsp_task(void *arg)
                 }
             } else {
                 pending_cnt = 0;
-                freq_ema = freq_ema * 0.7f + (float)f.peak_hz * 0.3f;
-                active_freq = (uint16_t)(freq_ema + 0.5f);
+                /* Only gently refine EMA when within 4% so it doesn't chase glides */
+                if (fabsf((float)f.peak_hz - freq_ema) < freq_ema * 0.04f) {
+                    freq_ema = freq_ema * 0.85f + (float)f.peak_hz * 0.15f;
+                    active_freq = (uint16_t)(freq_ema + 0.5f);
+                }
             }
         } else if (!is_tone && tone_on) {
             tone_on = false;
@@ -397,8 +400,9 @@ static void dsp_task(void *arg)
         }
 
         if (note_ended) {
-            uint32_t dur_ms = now_ms - tone_start_ms;
-            uint32_t gap_ms = tone_start_ms - last_pulse_end_ms;
+            uint32_t orig_start_ms = tone_start_ms;
+            uint32_t dur_ms = now_ms - orig_start_ms;
+            uint32_t gap_ms = orig_start_ms - last_pulse_end_ms;
             last_pulse_end_ms = now_ms;
             uint16_t saved_freq = ended_freq;
             float saved_rms = tone_peak_rms;
@@ -415,7 +419,7 @@ static void dsp_task(void *arg)
                 if (learn_notes < EARSHOT_MAX_NOTES) {
                     learn_hz[learn_notes] = saved_freq;
                     learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
-                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(tone_start_ms > learn_last_end_ms ? (tone_start_ms - learn_last_end_ms) : 0);
+                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(orig_start_ms > learn_last_end_ms ? (orig_start_ms - learn_last_end_ms) : 0);
                     learn_last_end_ms = now_ms;
                     learn_notes++;
                     ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
