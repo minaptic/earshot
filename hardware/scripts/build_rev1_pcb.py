@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-KiCad 9 Rev 1 PCB Generator for EarShot (26.0 x 44.0 mm, 2-layer, JLCPCB SMT).
+KiCad 9 Rev 1 PCB Generator for EarShot (26.0 x 46.0 mm, 2-layer, JLCPCB SMT).
 - Parses netlist from hardware/rev1/earshot-rev1.net
-- Places bare ESP32-C6-MINI-1-N4 (top antenna keepout), ICS-43434 (1.0mm acoustic hole),
-  SKC6812RGBW-WS (PilotLight datasheet-verified land pattern), TS-1187A button, MLT-8530
-  passive electromagnetic buzzer + AO3400A/1N5819WS driver, AP2112K-3.3 LDO, USBLC6-2SC6 ESD,
-  and bottom-edge USB-C receptacle (TYPE-C-31-M-12).
+- Places bare ESP32-C6-MINI-1-N4 (top antenna keepout), ICS-43434 (0.5mm NPTH acoustic hole),
+  SKC6812RGBW-WS (PilotLight OPSCO p.7 land pattern), TS-1187A button, MLT-8530 (EasyEDA C94599
+  verified 8.5x8.5mm footprint) passive electromagnetic buzzer + AO3400A/1N5819WS driver,
+  AP2112K-3.3 LDO (+ F.Cu GND thermal pour), USBLC6-2SC6 ESD, and bottom-edge USB-C (TYPE-C-31-M-12).
+- Uses JLCPCB 2-layer standard 0.60mm pad / 0.30mm drill vias (0.15mm annular ring).
 - Routes all nets on F.Cu / B.Cu via 2-layer A* grid router + B.Cu GND plane.
 - Exports SVG/PDF and runs KiCad DRC with --schematic-parity.
 """
@@ -25,6 +26,35 @@ PRJ = "earshot-rev1"
 
 PILOTLIGHT_LED_FP = "/home/dholigan/git/smart-nightlight/hardware/layout/Local.pretty/LED_SKC6812RGBW_5050_BottomPad.kicad_mod"
 shutil.copy2(PILOTLIGHT_LED_FP, os.path.join(LOCAL_PRETTY, "LED_SKC6812RGBW_5050_BottomPad.kicad_mod"))
+
+# Exact EasyEDA C94599 (Jiangsu Huaneng MLT-8530, BUZ-SMD_4P-L8.5-W8.5-P8.50-BR) footprint:
+# PAD 1 (+): (-3.6, +3.6), PAD 2 (-): (+3.6, +3.6), PAD 3 (mech): (+3.6, -3.6), PAD 4 (mech): (-3.6, -3.6), 2.4x2.4 mm
+MLT_8530_FP = """(footprint "Buzzer_MLT-8530_8.5x8.5mm"
+\t(version 20241229)
+\t(generator "earshot-rev1-pcb")
+\t(generator_version "9.0")
+\t(layer "F.Cu")
+\t(descr "Jiangsu Huaneng MLT-8530 SMD magnetic buzzer 8.5x8.5mm, EasyEDA C94599 BUZ-SMD_4P-L8.5-W8.5-P8.50-BR")
+\t(tags "MLT-8530 C94599 buzzer")
+\t(property "Reference" "REF**" (at 0 -5.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+\t(property "Value" "MLT-8530" (at 0 5.6 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+\t(attr smd)
+\t(fp_line (start -4.25 -2.0) (end -4.25 2.0) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+\t(fp_line (start 4.25 -2.0) (end 4.25 2.0) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+\t(fp_line (start -2.0 -4.25) (end 2.0 -4.25) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+\t(fp_line (start -2.0 4.25) (end 2.0 4.25) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+\t(fp_text user "+" (at -5.2 3.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+\t(fp_rect (start -4.25 -4.25) (end 4.25 4.25) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
+\t(fp_circle (center 0 0) (end 1.0 0) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
+\t(fp_rect (start -5.0 -5.0) (end 5.0 5.0) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+\t(pad "1" smd rect (at -3.6 3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "2" smd rect (at 3.6 3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "3" smd rect (at 3.6 -3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "4" smd rect (at -3.6 -3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+"""
+with open(os.path.join(LOCAL_PRETTY, "Buzzer_MLT-8530_8.5x8.5mm.kicad_mod"), "w", encoding="utf-8") as _f:
+    _f.write(MLT_8530_FP)
 
 BOARD_W = 26.0
 BOARD_H = 46.0
@@ -131,7 +161,7 @@ def build_pcb():
     net_path = os.path.join(REV1_DIR, f"{PRJ}.net")
     comps, nets, pad_net = parse_netlist(net_path)
 
-    # JLCPCB 2-layer design rules (.kicad_dru)
+    # JLCPCB 2-layer standard design rules (.kicad_dru): 0.60mm via pad / 0.30mm drill (0.15mm annular ring)
     dru = """(version 1)
 (rule "JLCPCB_2L_Clearance"
   (constraint clearance (min 0.14mm))
@@ -140,8 +170,8 @@ def build_pcb():
   (constraint track_width (min 0.14mm))
 )
 (rule "JLCPCB_2L_Via"
-  (constraint via_diameter (min 0.45mm))
-  (constraint hole_size (min 0.25mm))
+  (constraint via_diameter (min 0.60mm))
+  (constraint hole_size (min 0.30mm))
   (constraint hole_clearance (min 0.20mm))
   (constraint hole_to_hole (min 0.20mm))
 )
@@ -172,20 +202,22 @@ def build_pcb():
     PLACEMENTS = [
         # Row 1 (y = 0..17.3): ESP32-C6-MINI-1-N4 centered, antenna at y=0..6.0
         ("U1",  "RF_Module", "ESP32-C6-MINI-1", 13.0, 11.4, 0),
-        # Left of U1 (x = 2.6, y = 7..17)
-        ("R3",  "Resistor_SMD", "R_0603_1608Metric", 2.6, 8.0, 90),
-        ("C4",  "Capacitor_SMD", "C_0603_1608Metric", 2.6, 11.6, 90),
-        ("R4",  "Resistor_SMD", "R_0603_1608Metric", 2.6, 15.2, 90),
-        # Right of U1 (x = 23.4, y = 7..18.8)
-        ("C3",  "Capacitor_SMD", "C_0603_1608Metric", 23.4, 7.6, 90),
-        ("C5",  "Capacitor_SMD", "C_0603_1608Metric", 23.4, 11.0, 90),
+        # Left of U1: U1 pin 3 (+3V3 at 7.1, 9.0) local decoupling C3 (10uF) + C9 (100nF), plus EN RC & IO8 pull-up
+        ("C3",  "Capacitor_SMD", "C_0603_1608Metric", 4.4, 8.6, 90),
+        ("C9",  "Capacitor_SMD", "C_0603_1608Metric", 2.4, 8.6, 90),
+        ("C4",  "Capacitor_SMD", "C_0603_1608Metric", 4.4, 12.2, 90),
+        ("R3",  "Resistor_SMD", "R_0603_1608Metric", 2.4, 12.2, 90),
+        ("R4",  "Resistor_SMD", "R_0603_1608Metric", 2.4, 15.8, 90),
+        # Right of U1 (x = 23.4..23.8)
         ("R5",  "Resistor_SMD", "R_0603_1608Metric", 23.4, 14.4, 90),
         ("C8",  "Capacitor_SMD", "C_0603_1608Metric", 23.8, 17.4, 90),
 
-        # Row 2 (y = 18.6..25.0): Front-facing acoustic + LED + tactile button
+        # Row 2 (y = 18.6..25.4): Front-facing acoustic + local MK1 cap + LED + local D1 cap + tactile button
         ("MK1", "Sensor_Audio", "InvenSense_ICS-43434-6_3.5x2.65mm", 3.6, 21.8, 0),
+        ("C5",  "Capacitor_SMD", "C_0603_1608Metric", 6.6, 20.8, 90),
         ("D1",  "Local", "LED_SKC6812RGBW_5050_BottomPad", 11.6, 21.8, 0),
-        ("SW1", "Button_Switch_SMD", "SW_Push_1P1T_XKB_TS-1187A", 20.4, 22.0, 0),
+        ("C7",  "Capacitor_SMD", "C_0603_1608Metric", 16.4, 22.2, 90),
+        ("SW1", "Button_Switch_SMD", "SW_Push_1P1T_XKB_TS-1187A", 21.0, 22.0, 0),
 
         # Row 3 (y = 25.8..36.2): LDO + Level Shifter (left) | Buzzer + Driver (right)
         ("U2",  "Package_TO_SOT_SMD", "SOT-23-5", 3.4, 28.4, 0),
@@ -193,15 +225,14 @@ def build_pcb():
         ("C2",  "Capacitor_SMD", "C_0603_1608Metric", 7.2, 28.6, 90),
 
         ("R6",  "Resistor_SMD", "R_0603_1608Metric", 7.4, 26.0, 0),
-        ("C7",  "Capacitor_SMD", "C_0603_1608Metric", 2.8, 25.4, 0),
-        ("U4",  "Package_TO_SOT_SMD", "SOT-23-5", 11.2, 27.6, 0),
-        ("C6",  "Capacitor_SMD", "C_0603_1608Metric", 11.2, 30.8, 0),
+        ("U4",  "Package_TO_SOT_SMD", "SOT-23-5", 11.0, 28.0, 0),
+        ("C6",  "Capacitor_SMD", "C_0603_1608Metric", 11.0, 31.2, 0),
 
-        ("BZ1", "Buzzer_Beeper", "MagneticBuzzer_CUI_CMT-8504-100-SMT", 20.4, 30.8, 0),
+        ("BZ1", "Local", "Buzzer_MLT-8530_8.5x8.5mm", 20.4, 30.8, 0),
         ("Q1",  "Package_TO_SOT_SMD", "SOT-23", 11.2, 34.4, 0),
         ("D2",  "Diode_SMD", "D_SOD-323", 14.0, 31.0, 90),
         ("R7",  "Resistor_SMD", "R_0603_1608Metric", 7.4, 33.8, 90),
-        ("R8",  "Resistor_SMD", "R_0603_1608Metric", 14.0, 35.0, 90),
+        ("R8",  "Resistor_SMD", "R_0603_1608Metric", 4.0, 34.4, 90),
 
         # Row 4 (y = 38.0..46.0): USB-C + ESD + CC pull-downs + DBG header
         ("J1",  "Connector_USB", "USB_C_Receptacle_HRO_TYPE-C-31-M-12", 13.0, 43.25, 0),
@@ -283,15 +314,17 @@ def build_pcb():
     vias = []
 
     def can_place_via(vx, vy, ncode):
-        if vx < 0.8 or vx > BOARD_W - 0.8 or vy < 6.8 or vy > BOARD_H - 0.8:
+        if vx < 0.9 or vx > BOARD_W - 0.9 or vy < 6.9 or vy > BOARD_H - 0.9:
             return False
         for hx, hy in hole_pts:
-            if math.hypot(vx - hx, vy - hy) < 0.72:
+            if math.hypot(vx - hx, vy - hy) < 0.85:
                 return False
         gx, gy = to_g(vx, vy)
         for ly in (0, 1):
-            for ddy in (-2, -1, 0, 1, 2):
-                for ddx in (-2, -1, 0, 1, 2):
+            for ddy in range(-3, 4):
+                for ddx in range(-3, 4):
+                    if ddx * ddx + ddy * ddy > 8:
+                        continue  # Circular 0.56mm radius for 0.60mm via pad + clearance
                     nx_, ny_ = gx + ddx, gy + ddy
                     if not (0 <= nx_ < NX and 0 <= ny_ < NY):
                         return False
@@ -304,8 +337,10 @@ def build_pcb():
         hole_pts.append((vx, vy))
         gx, gy = to_g(vx, vy)
         for ly in (0, 1):
-            for ddy in (-2, -1, 0, 1, 2):
-                for ddx in (-2, -1, 0, 1, 2):
+            for ddy in range(-3, 4):
+                for ddx in range(-3, 4):
+                    if ddx * ddx + ddy * ddy > 8:
+                        continue
                     if 0 <= gx + ddx < NX and 0 <= gy + ddy < NY:
                         if occ[ly][gy + ddy][gx + ddx] in (0, ncode):
                             occ[ly][gy + ddy][gx + ddx] = ncode
@@ -377,22 +412,24 @@ def build_pcb():
     tracks.append((4.2625, 22.51, 5.40, 23.60, 0.20, "F.Cu", gnd_code))
     mark_track(4.2625, 22.51, 5.40, 23.60, gnd_code, 0, 0.20)
     add_via(5.40, 23.60, gnd_code)
-    # U4 pad 3 (10.0625, 28.55, GND), U3 pad 2 (3.2625, 41.2, GND), R8 pad 2 (14.0, 34.175, GND) -> clean GND vias
-    tracks.append((10.0625, 28.55, 10.00, 29.60, 0.16, "F.Cu", gnd_code))
-    mark_track(10.0625, 28.55, 10.00, 29.60, gnd_code, 0, 0.16)
-    add_via(10.00, 29.60, gnd_code)
+    # U4 pad 3 (9.8625, 28.95, GND), U3 pad 2 (3.2625, 41.2, GND), R8 pad 2 (14.0, 34.175, GND) -> clean GND vias
+    tracks.append((9.8625, 28.95, 9.80, 30.00, 0.16, "F.Cu", gnd_code))
+    mark_track(9.8625, 28.95, 9.80, 30.00, gnd_code, 0, 0.16)
+    add_via(9.80, 30.00, gnd_code)
     tracks.append((3.2625, 41.20, 2.00, 41.20, 0.16, "F.Cu", gnd_code))
     mark_track(3.2625, 41.20, 2.00, 41.20, gnd_code, 0, 0.16)
     add_via(2.00, 41.20, gnd_code)
-    tracks.append((14.00, 34.175, 15.20, 34.20, 0.16, "F.Cu", gnd_code))
-    mark_track(14.00, 34.175, 15.20, 34.20, gnd_code, 0, 0.16)
-    add_via(15.20, 34.20, gnd_code)
-    tracks.append((10.2625, 35.35, 6.00, 35.60, 0.16, "F.Cu", gnd_code))
-    mark_track(10.2625, 35.35, 6.00, 35.60, gnd_code, 0, 0.16)
-    add_via(6.00, 35.60, gnd_code)
-    tracks.append((2.60, 10.825, 1.60, 10.80, 0.16, "F.Cu", gnd_code))
-    mark_track(2.60, 10.825, 1.60, 10.80, gnd_code, 0, 0.16)
-    add_via(1.60, 10.80, gnd_code)
+    tracks.append((4.175, 32.00, 4.00, 33.575, 0.20, "F.Cu", gnd_code))
+    tracks.append((4.00, 33.575, 2.40, 33.60, 0.20, "F.Cu", gnd_code))
+    mark_track(4.175, 32.00, 4.00, 33.575, gnd_code, 0, 0.20)
+    mark_track(4.00, 33.575, 2.40, 33.60, gnd_code, 0, 0.20)
+    add_via(2.40, 33.60, gnd_code)
+    tracks.append((10.2625, 35.35, 5.40, 36.20, 0.16, "F.Cu", gnd_code))
+    mark_track(10.2625, 35.35, 5.40, 36.20, gnd_code, 0, 0.16)
+    add_via(5.40, 36.20, gnd_code)
+    tracks.append((4.40, 11.425, 5.40, 11.40, 0.16, "F.Cu", gnd_code))
+    mark_track(4.40, 11.425, 5.40, 11.40, gnd_code, 0, 0.16)
+    add_via(5.40, 11.40, gnd_code)
     tracks.append((23.80, 16.625, 22.60, 16.60, 0.16, "F.Cu", gnd_code))
     mark_track(23.80, 16.625, 22.60, 16.60, gnd_code, 0, 0.16)
     add_via(22.60, 16.60, gnd_code)
@@ -484,13 +521,13 @@ def build_pcb():
         if p in j1_pads:
             wx, wy, nc = j1_pads[p]
             tracks.append((wx, wy, wx, 37.6, 0.20, "F.Cu", nc))
-            tracks.append((wx, 37.6, 8.4, 37.6, 0.20, "F.Cu", nc))
+            tracks.append((wx, 37.6, 7.6, 37.6, 0.20, "F.Cu", nc))
             mark_track(wx, wy, wx, 37.6, nc, 0, 0.20)
-            mark_track(wx, 37.6, 8.4, 37.6, nc, 0, 0.20)
+            mark_track(wx, 37.6, 7.6, 37.6, nc, 0, 0.20)
             if not vbus_left_via:
-                add_via(8.4, 37.6, nc)
+                add_via(7.6, 37.6, nc)
                 vbus_left_via = True
-            fanout_map[("J1", p)] = (8.4, 37.6, 1)
+            fanout_map[("J1", p)] = (7.6, 37.6, 1)
     for p in ("B4", "A9"):
         if p in j1_pads:
             wx, wy, nc = j1_pads[p]
@@ -501,40 +538,45 @@ def build_pcb():
             fanout_map[("J1", p)] = (17.6, 37.6, 0)
     if "A5" in j1_pads:
         wx, wy, nc = j1_pads["A5"]
-        tracks.append((wx, wy, wx, 36.6, 0.16, "F.Cu", nc))
-        tracks.append((wx, 36.6, 8.6, 36.6, 0.16, "F.Cu", nc))
-        mark_track(wx, wy, wx, 36.6, nc, 0, 0.16)
-        mark_track(wx, 36.6, 8.6, 36.6, nc, 0, 0.16)
-        fanout_map[("J1", "A5")] = (8.6, 36.6, 0)
+        tracks.append((wx, wy, wx, 37.0, 0.16, "F.Cu", nc))
+        tracks.append((wx, 37.0, 8.6, 37.0, 0.16, "F.Cu", nc))
+        mark_track(wx, wy, wx, 37.0, nc, 0, 0.16)
+        mark_track(wx, 37.0, 8.6, 37.0, nc, 0, 0.16)
+        fanout_map[("J1", "A5")] = (8.6, 37.0, 0)
     if "B5" in j1_pads:
         wx, wy, nc = j1_pads["B5"]
-        tracks.append((wx, wy, wx, 36.6, 0.16, "F.Cu", nc))
-        tracks.append((wx, 36.6, 17.4, 36.6, 0.16, "F.Cu", nc))
-        mark_track(wx, wy, wx, 36.6, nc, 0, 0.16)
-        mark_track(wx, 36.6, 17.4, 36.6, nc, 0, 0.16)
-        fanout_map[("J1", "B5")] = (17.4, 36.6, 0)
+        tracks.append((wx, wy, wx, 37.0, 0.16, "F.Cu", nc))
+        tracks.append((wx, 37.0, 17.4, 37.0, 0.16, "F.Cu", nc))
+        mark_track(wx, wy, wx, 37.0, nc, 0, 0.16)
+        mark_track(wx, 37.0, 17.4, 37.0, nc, 0, 0.16)
+        fanout_map[("J1", "B5")] = (17.4, 37.0, 0)
     if "A7" in j1_pads and "B7" in j1_pads:
+        # Above CC1/CC2 (y=37.0), spread USB_DP (A6=12.75, B6=13.75) & USB_DM (B7=12.25, A7=13.25) for 0.60mm vias!
         dp_x1, dp_y1, dp_nc = j1_pads["A6"]
         dp_x2, dp_y2, _ = j1_pads["B6"]
-        tracks.append((dp_x1, dp_y1, dp_x1, 37.8, 0.15, "F.Cu", dp_nc))
-        tracks.append((dp_x2, dp_y2, dp_x2, 37.8, 0.15, "F.Cu", dp_nc))
-        add_via(dp_x1, 37.8, dp_nc)
-        add_via(dp_x2, 37.8, dp_nc)
-        tracks.append((dp_x1, 37.8, dp_x2, 37.8, 0.16, "B.Cu", dp_nc))
-        mark_track(dp_x1, 37.8, dp_x2, 37.8, dp_nc, 1, 0.16)
-        fanout_map[("J1", "A6")] = (dp_x1, 37.8, 1)
-        fanout_map[("J1", "B6")] = (dp_x1, 37.8, 1)
+        for seg in (
+            (dp_x1, dp_y1, dp_x1, 36.6), (dp_x1, 36.6, 12.60, 36.2),
+            (dp_x2, dp_y2, dp_x2, 36.6), (dp_x2, 36.6, 14.20, 36.2),
+        ):
+            tracks.append((*seg, 0.15, "F.Cu", dp_nc))
+            mark_track(*seg, dp_nc, 0, 0.15)
+        add_via(12.60, 36.2, dp_nc)
+        add_via(14.20, 36.2, dp_nc)
+        tracks.append((12.60, 36.2, 14.20, 36.2, 0.16, "B.Cu", dp_nc))
+        mark_track(12.60, 36.2, 14.20, 36.2, dp_nc, 1, 0.16)
+        fanout_map[("J1", "A6")] = (12.60, 36.2, 1)
+        fanout_map[("J1", "B6")] = (12.60, 36.2, 1)
 
         dm_x1, dm_y1, dm_nc = j1_pads["B7"]
         dm_x2, dm_y2, _ = j1_pads["A7"]
-        tracks.append((dm_x1, dm_y1, dm_x1, 35.8, 0.15, "F.Cu", dm_nc))
-        tracks.append((dm_x2, dm_y2, dm_x2, 35.8, 0.15, "F.Cu", dm_nc))
-        tracks.append((dm_x1, 35.8, dm_x2, 35.8, 0.16, "F.Cu", dm_nc))
-        mark_track(dm_x1, dm_y1, dm_x1, 35.8, dm_nc, 0, 0.16)
-        mark_track(dm_x2, dm_y2, dm_x2, 35.8, dm_nc, 0, 0.16)
-        mark_track(dm_x1, 35.8, dm_x2, 35.8, dm_nc, 0, 0.16)
-        fanout_map[("J1", "B7")] = (dm_x1, 35.8, 0)
-        fanout_map[("J1", "A7")] = (dm_x1, 35.8, 0)
+        for seg in (
+            (dm_x1, dm_y1, dm_x1, 36.6), (dm_x1, 36.6, 11.40, 36.0),
+            (11.40, 36.0, 11.40, 35.2), (dm_x2, dm_y2, dm_x2, 35.2), (11.40, 35.2, dm_x2, 35.2),
+        ):
+            tracks.append((*seg, 0.15, "F.Cu", dm_nc))
+            mark_track(*seg, dm_nc, 0, 0.15)
+        fanout_map[("J1", "B7")] = (11.40, 35.2, 0)
+        fanout_map[("J1", "A7")] = (11.40, 35.2, 0)
 
     # Group non-GND nets
     net_pads = {}
@@ -680,7 +722,7 @@ def build_pcb():
     for ref, pnum, wx, wy, sx, sy, is_th, ncode, nname in all_pads:
         if ncode != gnd_code or is_th or wy < 6.8:
             continue
-        if ref in ("U1", "J1") or (ref, pnum) in (("MK1", "2"), ("MK1", "3"), ("U4", "3"), ("U3", "2"), ("R8", "2"), ("Q1", "2"), ("C8", "2"), ("C4", "2")):
+        if ref in ("U1", "J1") or (ref, pnum) in (("MK1", "2"), ("MK1", "3"), ("U4", "3"), ("U3", "2"), ("Q1", "2"), ("C8", "2"), ("C4", "2"), ("C1", "2"), ("R8", "2")):
             continue  # Already connected with dedicated GND vias/PTH in step 1!
         gx0, gy0 = to_g(wx, wy)
         placed = False
@@ -746,7 +788,7 @@ def build_pcb():
         for x1, y1, x2, y2, w, ly, nc in tracks
     )
     via_txt = "\n".join(
-        f'\t(via (at {vx:.3f} {vy:.3f}) (size 0.45) (drill 0.25) (layers "F.Cu" "B.Cu") (net {nc}) (uuid "{uid()}"))'
+        f'\t(via (at {vx:.3f} {vy:.3f}) (size 0.60) (drill 0.30) (layers "F.Cu" "B.Cu") (net {nc}) (uuid "{uid()}"))'
         for vx, vy, nc in vias
     )
 
@@ -756,6 +798,13 @@ def build_pcb():
 \t\t(min_thickness 0.2)
 \t\t(fill yes (thermal_gap 0.22) (thermal_bridge_width 0.25))
 \t\t(polygon (pts (xy 0.5 6.4) (xy {BOARD_W - 0.5:.1f} 6.4) (xy {BOARD_W - 0.5:.1f} {BOARD_H - 0.5:.1f}) (xy 0.5 {BOARD_H - 0.5:.1f})))
+\t)
+\t(zone (net {gnd_code}) (net_name "GND") (layer "F.Cu") (uuid "{uid()}")
+\t\t(hatch edge 0.5)
+\t\t(connect_pads yes (clearance 0.2))
+\t\t(min_thickness 0.2)
+\t\t(fill yes (thermal_gap 0.22) (thermal_bridge_width 0.25))
+\t\t(polygon (pts (xy 0.8 26.2) (xy 5.4 26.2) (xy 5.4 31.2) (xy 0.8 31.2)))
 \t)"""
 
     pcb = f"""(kicad_pcb

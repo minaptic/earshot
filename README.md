@@ -2,29 +2,40 @@
 
 Local, privacy-first acoustic beep & alarm bridge for dumb appliances and UL-listed smoke/CO detectors.
 
-Built on the **Seeed Studio XIAO ESP32-C6** with dual-mode connectivity:
+Built on the **ESP32-C6** (Rev 1.0 custom PCBA with bare `ESP32-C6-MINI-1-N4`, plus breadboard prototype support on Seeed Studio XIAO ESP32-C6) with dual-mode connectivity:
 - **Zigbee 3.0** (`EarShot-C6` — SmartThings Edge / Zigbee2MQTT / Home Assistant)
 - **Wi-Fi / Matter-ready HTTP + BLE** (standalone local REST + mDNS + mobile companion app)
 
 ## Key Capabilities
-- **100% Local Audio DSP:** Samples an I2S MEMS microphone (`INMP441` / `ICS-43434`) at 16 kHz and runs Goertzel / spectral peak + temporal cadence matching in RAM. Zero audio is recorded or transmitted.
-- **Built-in UL 217 (T3 Smoke) & UL 2034 (T4 CO) Detection:** Recognizes standard 3-kHz-band Temporal-3 and Temporal-4 alarm cadences.
-- **Learn-a-Beep Appliance Profiles:** Up to 4 user-learned appliance beep signatures (e.g., *Dryer*, *Washer*, *Dishwasher*, *Sump Alarm*) triggered via the physical button or the mobile app.
+- **100% Local Audio DSP:** Samples an I2S MEMS microphone (`ICS-43434` on Rev 1 / `INMP441` on breadboard) at 16 kHz and runs parabolic-FFT spectral peak + multi-note melody/cadence matching in RAM. Zero audio is recorded or transmitted.
+- **Built-in UL 217 (T3 Smoke) & UL 2034 (T4 CO) Detection:** Recognizes standard 2.9–3.6 kHz Temporal-3 and Temporal-4 alarm cadences.
+- **Learn-a-Beep Appliance Profiles:** Up to 4 user-learned appliance chime signatures (up to 12 notes per slot — e.g., *Dryer*, *Washer*, *Dishwasher*, *Sump Alarm*) trained via the physical button or companion app, with local chime playback via the onboard buzzer.
 - **Dual-Mode Radio:** Switch between Zigbee 3.0 and Wi-Fi mode via BLE or the local HTTP API, reusing the PilotLight provisioning and app stack.
 
-## Pinout (Seeed Studio XIAO ESP32-C6)
-| XIAO Pin | GPIO | Function |
-| :--- | :--- | :--- |
-| `D0` | `GPIO0` | `I2S_BCLK` (INMP441 `SCK`) |
-| `D1` | `GPIO1` | `I2S_WS` (INMP441 `WS`) |
-| `D2` | `GPIO2` | `I2S_SD` (INMP441 `SD`) |
-| `D3` | `GPIO21` | `STATUS_RGB` (WS2812B / SK6812RGBW) |
-| `D8` | `GPIO19` | `BUTTON` (Learn Beep / 5s Factory Reset) |
-| `D9` | `GPIO20` | `BUZZER_PWM` (Optional local confirmation chime) |
+## Pinout (Rev 1.0 `ESP32-C6-MINI-1-N4` & XIAO Breadboard)
+The Rev 1.0 custom PCBA uses the exact same GPIO assignments as the XIAO breadboard prototype:
 
-## Documentation
+| GPIO | Rev 1.0 Module Pin (`U1`) | XIAO Pin | Function |
+| :--- | :--- | :--- | :--- |
+| `GPIO0` | Pin 12 | `D0` | `I2S_BCLK` (`ICS-43434` / `INMP441` `SCK`) |
+| `GPIO1` | Pin 13 | `D1` | `I2S_WS` (`ICS-43434` / `INMP441` `WS`) |
+| `GPIO2` | Pin 5 | `D2` | `I2S_SD` (`ICS-43434` / `INMP441` `SD`) |
+| `GPIO8` | Pin 22 | — | Strapping (`10 kΩ` pull-up `R4`) |
+| `GPIO9` | Pin 23 | — | `BOOT` (`10 kΩ` pull-up `R5` + `J2` recovery header) |
+| `GPIO12` | Pin 17 | USB | Native `USB_D-` (`USBLC6-2SC6` ESD → `TYPE-C-31-M-12`) |
+| `GPIO13` | Pin 18 | USB | Native `USB_D+` (`USBLC6-2SC6` ESD → `TYPE-C-31-M-12`) |
+| `GPIO19` | Pin 25 | `D8` | `BUTTON` (`TS-1187A` + `100 nF` debounce: short=cycle slot, 1.5s=learn, 6s=reset) |
+| `GPIO20` | Pin 26 | `D9` | `BUZZER_PWM` (`AO3400A` + `1N5819WS` → `MLT-8530` passive buzzer) |
+| `GPIO21` | Pin 27 | `D3` | `STATUS_RGB` (`SN74LV1T125DBVR` 5V shifter + `330 Ω` → `SKC6812RGBW-WS`) |
+
+> **Board Config:** Disable `CONFIG_EARSHOT_XIAO_RF_SWITCH` in `menuconfig` when building for Rev 1.0 bare `ESP32-C6-MINI-1-N4` (enabled by default for the Seeed XIAO RF switch on `GPIO3`/`GPIO14`).
+
+## Hardware & Documentation
+- **Rev 1.0 PCBA (`26 × 46 mm`, 2-layer JLCPCB SMT):**
+  - [Rev 1.0 Schematic PDF](hardware/rev1/earshot-rev1-schematic.pdf) · [PCB SVG](hardware/rev1/earshot-rev1-pcb.svg)
+  - [JLCPCB Gerbers ZIP](hardware/rev1/jlcpcb/earshot-rev1-gerbers.zip) · [BOM CSV](hardware/rev1/jlcpcb/earshot-rev1-bom.csv) · [CPL CSV](hardware/rev1/jlcpcb/earshot-rev1-cpl.csv)
+  - Generators: [build_rev1_schematic.py](hardware/scripts/build_rev1_schematic.py) · [build_rev1_pcb.py](hardware/scripts/build_rev1_pcb.py) · [export_rev1_jlcpcb.py](hardware/scripts/export_rev1_jlcpcb.py)
 - [Breadboard Wiring Guide](docs/breadboard-wiring-guide.md)
-- [KiCad Schematic Generator](hardware/scripts/build_schematic.py) & [Schematic](hardware/schematic/earshot.pdf)
 - [SmartThings Edge Driver](smartthings-driver/)
 
 ## Building & Flashing (ESP-IDF)
@@ -32,5 +43,5 @@ Built on the **Seeed Studio XIAO ESP32-C6** with dual-mode connectivity:
 source ~/git/esp-idf/export.sh
 idf.py set-target esp32c6
 idf.py build
-idf.py -p /dev/ttyACM0 flash monitor
+idf.py -p /dev/ttyACM1 flash monitor
 ```

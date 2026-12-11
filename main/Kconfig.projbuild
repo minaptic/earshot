@@ -1,0 +1,12 @@
+menu "EarShot Board Configuration"
+
+config EARSHOT_XIAO_RF_SWITCH
+    bool "Enable Seeed XIAO ESP32-C6 RF Switch (GPIO3 / GPIO14)"
+    default y
+    help
+        Enable on Seeed Studio XIAO ESP32-C6 breadboard prototypes to drive the
+        onboard RF antenna switch (GPIO3=RF_SW_EN, GPIO14=ANT_SEL).
+        Disable on EarShot Rev 1.0 custom PCBA (bare ESP32-C6-MINI-1-N4 module),
+        which uses the module's integrated PCB antenna with no external RF switch.
+
+endmenu

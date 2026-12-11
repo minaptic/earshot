@@ -12,9 +12,11 @@
 
 static const char *TAG = "ZIGBEE_NODE";
 
-/* Seeed Studio XIAO ESP32-C6 RF Switch & Antenna Select */
+#if CONFIG_EARSHOT_XIAO_RF_SWITCH
+/* Seeed Studio XIAO ESP32-C6 RF Switch & Antenna Select (not present on Rev 1 bare ESP32-C6-MINI-1) */
 #define XIAO_RF_SW_EN_GPIO   GPIO_NUM_3
 #define XIAO_ANT_SEL_GPIO    GPIO_NUM_14
+#endif
 
 static volatile bool s_zb_ready = false;
 static volatile bool s_zb_connected = false;
@@ -30,6 +32,7 @@ static uint8_t  s_bark_alert = 0;
 
 static void xiao_c6_antenna_init(void)
 {
+#if CONFIG_EARSHOT_XIAO_RF_SWITCH
     gpio_config_t cfg = {
         .pin_bit_mask = (1ULL << XIAO_RF_SW_EN_GPIO) | (1ULL << XIAO_ANT_SEL_GPIO),
         .mode = GPIO_MODE_OUTPUT,
@@ -40,6 +43,7 @@ static void xiao_c6_antenna_init(void)
     gpio_config(&cfg);
     gpio_set_level(XIAO_RF_SW_EN_GPIO, 0); /* Active LOW: enable RF switch */
     gpio_set_level(XIAO_ANT_SEL_GPIO, 0);  /* LOW: onboard ceramic antenna */
+#endif
 }
 
 static void bdb_start_top_level_commissioning_cb(uint8_t mode_mask)

@@ -85,13 +85,35 @@ def lbl(name, x, y, angle=0):
     )
 
 
+FOOTPRINT_MAP = {
+    "U1": "RF_Module:ESP32-C6-MINI-1",
+    "MK1": "Sensor_Audio:InvenSense_ICS-43434-6_3.5x2.65mm",
+    "U2": "Package_TO_SOT_SMD:SOT-23-5",
+    "U3": "Package_TO_SOT_SMD:SOT-23-6",
+    "U4": "Package_TO_SOT_SMD:SOT-23-5",
+    "J1": "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    "J2": "Connector_PinHeader_1.27mm:PinHeader_1x04_P1.27mm_Vertical",
+    "D1": "Local:LED_SKC6812RGBW_5050_BottomPad",
+    "D2": "Diode_SMD:D_SOD-323",
+    "BZ1": "Local:Buzzer_MLT-8530_8.5x8.5mm",
+    "Q1": "Package_TO_SOT_SMD:SOT-23",
+    "SW1": "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A",
+}
+
+
 def comp(lib_id, ref, val, x, y, angle=0, pins=(), ref_off=(0, -3), val_off=(0, 3)):
+    fp = FOOTPRINT_MAP.get(ref, "")
+    if not fp and ref.startswith("R"):
+        fp = "Resistor_SMD:R_0603_1608Metric"
+    elif not fp and ref.startswith("C"):
+        fp = "Capacitor_SMD:C_0603_1608Metric"
+    fp_line = f'\n\t\t(property "Footprint" "{fp}" (at {x:.2f} {y:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes)))' if fp else ""
     pin_txt = "\n".join(f'\t\t(pin "{p}" (uuid "{uid()}"))' for p in pins)
     return f"""\t(symbol (lib_id "{lib_id}") (at {x:.2f} {y:.2f} {angle}) (unit 1)
 \t\t(in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
 \t\t(uuid "{uid()}")
 \t\t(property "Reference" "{ref}" (at {x + ref_off[0]:.2f} {y + ref_off[1]:.2f} 0) (effects (font (size 1.27 1.27))))
-\t\t(property "Value" "{val}" (at {x + val_off[0]:.2f} {y + val_off[1]:.2f} 0) (effects (font (size 1.27 1.27))))
+\t\t(property "Value" "{val}" (at {x + val_off[0]:.2f} {y + val_off[1]:.2f} 0) (effects (font (size 1.27 1.27)))){fp_line}
 {pin_txt}
 \t\t(instances
 \t\t\t(project "{PRJ}"
@@ -241,15 +263,19 @@ def build():
     items.append(pwr("GND", lx, ly + 7.62))
     # NC (4) at (lx+5.08, ly)
     items.append(nc(lx + 5.08, ly))
-    # VOUT (5) at (lx+7.62, ly-2.54) -> +3V3 + C2 (10uF) + C3 (100nF)
+    # VOUT (5) at (lx+7.62, ly-2.54) -> +3V3 + C2 (10uF LDO out) + C3 (10uF U1 bulk) + C9 (100nF U1 bypass)
     items.append(wire(lx + 7.62, ly - 2.54, lx + 15.24, ly - 2.54))
     items.append(wire(lx + 15.24, ly - 2.54, lx + 25.40, ly - 2.54))
+    items.append(wire(lx + 25.40, ly - 2.54, lx + 35.56, ly - 2.54))
     items.append(junc(lx + 15.24, ly - 2.54))
+    items.append(junc(lx + 25.40, ly - 2.54))
     items.append(pwr("+3V3", lx + 15.24, ly - 2.54))
     items.append(comp("Device:C", "C2", "10uF", lx + 15.24, ly + 1.27, 0, ("1", "2"), (3, 0), (3, 2.5)))
     items.append(pwr("GND", lx + 15.24, ly + 5.08))
-    items.append(comp("Device:C", "C3", "100nF", lx + 25.40, ly + 1.27, 0, ("1", "2"), (3, 0), (3, 2.5)))
+    items.append(comp("Device:C", "C3", "10uF", lx + 25.40, ly + 1.27, 0, ("1", "2"), (3, 0), (3, 2.5)))
     items.append(pwr("GND", lx + 25.40, ly + 5.08))
+    items.append(comp("Device:C", "C9", "100nF", lx + 35.56, ly + 1.27, 0, ("1", "2"), (3, 0), (3, 2.5)))
+    items.append(pwr("GND", lx + 35.56, ly + 5.08))
 
     # =========================================================================
     # 3. MCU (U1: ESP32-C6-MINI-1-N4) + EN RC + IO8/IO9 Strapping + J_DBG
