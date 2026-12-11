@@ -145,6 +145,8 @@ static void serial_cmd_task(void *arg)
             audio_dsp_dump_pcm(625); /* 10.0s @ 16 kHz */
             vTaskDelay(pdMS_TO_TICKS(10200));
             status_led_set_state(LED_STATE_IDLE);
+        } else if (n > 0 && c == 'P') {
+            play_slot_melody(0);
         } else if (n > 0 && c == 'S') {
             audio_dsp_state_t st = {0};
             audio_dsp_get_state(&st);
