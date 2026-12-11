@@ -436,7 +436,7 @@ static void dsp_task(void *arg)
             off_cnt = 0;
             if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
             /* Track amplitude dip onset so trailing breath gaps aren't absorbed into note duration */
-            if (!in_dip && f.rms < tone_peak_rms * 0.45f) {
+            if (!in_dip && f.rms < tone_peak_rms * 0.38f) {
                 in_dip = true;
                 dip_min_rms = f.rms;
                 dip_start_ms = now_ms;
@@ -472,7 +472,7 @@ static void dsp_task(void *arg)
                 active_freq = (uint16_t)(freq_ema + 0.5f);
 
                 /* Detect same-pitch re-articulation (e.g. repeated E-E-E notes via breath dip) */
-                if (in_dip && f.rms >= dip_min_rms * 1.6f && f.rms >= 0.04f && (now_ms - tone_start_ms) >= 120) {
+                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.04f && (now_ms - tone_start_ms) >= 120) {
                     note_ended = true;
                     legato_restart = true;
                     end_ms = (dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
