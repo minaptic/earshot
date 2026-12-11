@@ -199,6 +199,26 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     out->zcr = (float)zero_crossings / (float)n;
 }
 
+static uint16_t median_u16(const uint16_t *src, uint8_t cnt)
+{
+    if (cnt == 0) return 0;
+    uint8_t start = (cnt >= 6) ? 2 : 0; /* Trim initial attack/glide frames */
+    uint8_t n = cnt - start;
+    uint16_t tmp[64];
+    if (n > 64) n = 64;
+    for (uint8_t i = 0; i < n; i++) tmp[i] = src[start + i];
+    for (uint8_t i = 1; i < n; i++) {
+        uint16_t key = tmp[i];
+        int j = (int)i - 1;
+        while (j >= 0 && tmp[j] > key) {
+            tmp[j + 1] = tmp[j];
+            j--;
+        }
+        tmp[j + 1] = key;
+    }
+    return tmp[n / 2];
+}
+
 static void dsp_task(void *arg)
 {
     int32_t raw_buf[FRAME_SAMPLES];
@@ -215,7 +235,12 @@ static void dsp_task(void *arg)
     float    freq_ema = 0.0f;
     uint16_t pending_freq = 0;
     uint8_t  pending_cnt = 0;
+    uint8_t  off_cnt = 0;
+    uint16_t note_pitches[64];
+    uint8_t  note_pitch_cnt = 0;
     float tone_peak_rms = 0.0f;
+    float dip_min_rms = 0.0f;
+    bool  in_dip = false;
     int t3_pulses = 0;
     int t4_pulses = 0;
 
@@ -357,6 +382,7 @@ static void dsp_task(void *arg)
         /* --- 1. Tonal Pulses: Learn Mode, Smoke T3, CO T4, Appliances, Doorbell --- */
         bool note_ended = false;
         bool legato_restart = false;
+        bool reattack_gap = false;
         uint16_t ended_freq = active_freq;
         uint16_t next_freq = f.peak_hz;
         if (is_tone && !tone_on) {
@@ -365,8 +391,14 @@ static void dsp_task(void *arg)
             active_freq = f.peak_hz;
             freq_ema = (float)f.peak_hz;
             pending_cnt = 0;
+            off_cnt = 0;
+            note_pitch_cnt = 0;
+            note_pitches[note_pitch_cnt++] = f.peak_hz;
             tone_peak_rms = f.rms;
+            dip_min_rms = f.rms;
+            in_dip = false;
         } else if (is_tone && tone_on) {
+            off_cnt = 0;
             if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
             /* Detect legato pitch change (>= 6% relative shift held for 2 frames) */
             float shift_thresh = freq_ema * 0.06f;
@@ -381,23 +413,43 @@ static void dsp_task(void *arg)
                 if (pending_cnt >= 2 && (now_ms - tone_start_ms) >= 90) {
                     note_ended = true;
                     legato_restart = true;
-                    ended_freq = (uint16_t)(freq_ema + 0.5f);
-                    next_freq = pending_freq;
+                    ended_freq = (note_pitch_cnt > 0) ? median_u16(note_pitches, note_pitch_cnt) : (uint16_t)(freq_ema + 0.5f);
+                    next_freq = f.peak_hz;
                     pending_cnt = 0;
                 }
             } else {
                 pending_cnt = 0;
-                /* Only gently refine EMA when within 4% so it doesn't chase glides */
-                if (fabsf((float)f.peak_hz - freq_ema) < freq_ema * 0.04f) {
-                    freq_ema = freq_ema * 0.85f + (float)f.peak_hz * 0.15f;
-                    active_freq = (uint16_t)(freq_ema + 0.5f);
+                if (note_pitch_cnt < 64) {
+                    note_pitches[note_pitch_cnt++] = f.peak_hz;
+                }
+                /* Smoothly refine EMA within the same note */
+                freq_ema = freq_ema * 0.75f + (float)f.peak_hz * 0.25f;
+                active_freq = (uint16_t)(freq_ema + 0.5f);
+
+                /* Detect same-pitch re-articulation (e.g. repeated E-E-E notes via breath dip) */
+                if (!in_dip && f.rms < tone_peak_rms * 0.45f) {
+                    in_dip = true;
+                    dip_min_rms = f.rms;
+                } else if (in_dip) {
+                    if (f.rms < dip_min_rms) dip_min_rms = f.rms;
+                    if (f.rms >= dip_min_rms * 1.6f && f.rms >= 0.04f && (now_ms - tone_start_ms) >= 120) {
+                        note_ended = true;
+                        legato_restart = true;
+                        reattack_gap = true;
+                        ended_freq = (note_pitch_cnt > 0) ? median_u16(note_pitches, note_pitch_cnt) : (uint16_t)(freq_ema + 0.5f);
+                        next_freq = f.peak_hz;
+                    }
                 }
             }
         } else if (!is_tone && tone_on) {
-            tone_on = false;
-            pending_cnt = 0;
-            note_ended = true;
-            ended_freq = (uint16_t)(freq_ema + 0.5f);
+            off_cnt++;
+            if (off_cnt >= 2) {
+                tone_on = false;
+                pending_cnt = 0;
+                off_cnt = 0;
+                note_ended = true;
+                ended_freq = (note_pitch_cnt > 0) ? median_u16(note_pitches, note_pitch_cnt) : (uint16_t)(freq_ema + 0.5f);
+            }
         }
 
         if (note_ended) {
@@ -411,7 +463,11 @@ static void dsp_task(void *arg)
                 tone_start_ms = now_ms;
                 active_freq = next_freq;
                 freq_ema = (float)next_freq;
+                note_pitch_cnt = 0;
+                note_pitches[note_pitch_cnt++] = next_freq;
                 tone_peak_rms = f.rms;
+                dip_min_rms = f.rms;
+                in_dip = false;
             }
             active_freq = legato_restart ? next_freq : saved_freq;
 
@@ -420,7 +476,11 @@ static void dsp_task(void *arg)
                 if (learn_notes < EARSHOT_MAX_NOTES) {
                     learn_hz[learn_notes] = saved_freq;
                     learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
-                    learn_gap[learn_notes] = (learn_notes == 0) ? 0 : (uint16_t)(orig_start_ms > learn_last_end_ms ? (orig_start_ms - learn_last_end_ms) : 0);
+                    uint16_t g = (learn_notes == 0) ? 0 : (uint16_t)(orig_start_ms > learn_last_end_ms ? (orig_start_ms - learn_last_end_ms) : 0);
+                    if (learn_notes > 0 && g < 35 && (reattack_gap || abs((int)saved_freq - (int)learn_hz[learn_notes - 1]) < 40)) {
+                        g = 35; /* Audible articulation between repeated same-pitch notes */
+                    }
+                    learn_gap[learn_notes] = g;
                     learn_last_end_ms = now_ms;
                     learn_notes++;
                     ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
@@ -682,7 +742,7 @@ esp_err_t audio_dsp_start_learn(int slot_idx, const char *name)
     }
     s_state.learning = true;
     s_state.learning_slot = slot_idx;
-    s_learn_arm_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
+    s_learn_arm_tick = xTaskGetTickCount() + pdMS_TO_TICKS(300);
     s_learn_deadline_tick = xTaskGetTickCount() + pdMS_TO_TICKS(LEARN_TIMEOUT_MS);
     xSemaphoreGive(s_lock);
     return ESP_OK;
