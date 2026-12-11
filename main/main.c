@@ -129,7 +129,10 @@ static void on_button_long(void)
 
 static void serial_cmd_task(void *arg)
 {
-    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    usb_serial_jtag_driver_config_t cfg = {
+        .rx_buffer_size = 256,
+        .tx_buffer_size = 2048,
+    };
     usb_serial_jtag_driver_install(&cfg);
     uint8_t c = 0;
     while (1) {
