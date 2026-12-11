@@ -250,10 +250,10 @@ def build_enclosure(pcb):
     hinge_relief = box(tx0, tx1, ty_hinge - 1.2, ty_hinge + 0.6, Z_FRONT_IN - 0.1, Z_FRONT_IN + 0.8)
     front = front - m3d.Manifold.batch_boolean(u_slots + [hinge_relief], m3d.OpType.Add)
 
-    # Integral plunger boss centered on SW1: extends from Z_FRONT_IN down to 0.15 mm above SW1 actuator (Z=1.6+1.5=3.10 -> 3.25)
+    # Integral plunger boss centered on SW1: extends from Z_FRONT_IN down to 0.40 mm above SW1 actuator (Z=1.6+1.5=3.10 -> 3.50)
+    # 0.40 mm rest gap prevents FDM Z-error/board-float preload (6s hold = factory reset); total press travel = 0.40 + 0.25 = 0.65 mm
     sw1_top = T_PCB + COMP_DIMS["SW1"][2]  # 3.10 mm
-    plunger = cyl_z(sw1["x"], sw1["y"], sw1_top + 0.15, Z_FRONT_IN + 0.2, 1.7, 32)
-    # Travel stop ring around plunger (stops on SW1 shoulder / housing bezel after ~0.45 mm total deflection)
+    plunger = cyl_z(sw1["x"], sw1["y"], sw1_top + 0.40, Z_FRONT_IN + 0.2, 1.7, 32)
     front = front + plunger
 
     # 1c. Buzzer Grille on RIGHT wall (x = 26.3..28.3) centered on BZ1 y (30.80)
@@ -318,16 +318,23 @@ def build_enclosure(pcb):
 
     # 2a. Mic Acoustic Seal Boss + Sealed Channel to Left Side Wall (NO opening on back face!)
     # Verified B.Cu around (3.60, 22.51) is 100% flat solder-masked GND plane inside r <= 1.65 mm!
-    # Outer boss OD = 3.0 mm (r = 1.50 mm), inner acoustic bore ID = 1.2 mm (r = 0.60 mm > 0.50 mm NPTH)
-    mic_boss_outer = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_IN, -0.05, 1.50, 32)
+    # Boss gasket seat at Z = -0.35 mm (required 0.50 mm foam/TPU ring, 1.2 ID x 3.0 OD, compresses 30% to 0.35 mm against B.Cu).
+    # 0.20 mm locating counterbore rim (ID 3.10 mm, OD 4.70 mm -> 0.80 mm wall, Z = -0.35..-0.15, 0.15 mm clear of B.Cu).
+    mic_boss_base = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_IN, -0.35, 2.35, 36)
+    mic_loc_rim = (
+        cyl_z(mk_h["x"], mk_h["y"], -0.36, -0.15, 2.35, 36)
+        - cyl_z(mk_h["x"], mk_h["y"], -0.37, -0.10, 1.55, 36)
+    )
     # Sealed rectangular duct walls from x = ix0 + FIT to x = mk_h["x"]
     duct_outer = box(ix0 + FIT, mk_h["x"], mk_h["y"] - 1.50, mk_h["y"] + 1.50, Z_BACK_IN, -0.05)
     # Hollow acoustic bore + channel: 1.4 mm wide (y = 22.51 +- 0.70) x 1.2 mm tall (z = -1.60..-0.40) + vertical port to B.Cu
     mic_bore_vert = cyl_z(mk_h["x"], mk_h["y"], -1.60, 0.10, 0.60, 28)
     mic_duct_horiz = box(ox0 - 0.5, mk_h["x"], mk_h["y"] - 0.70, mk_h["y"] + 0.70, -1.60, -0.40)
-    # Flat 0.90 mm wide seal land (ID 1.2 mm, OD 3.0 mm) at Z=-0.05 (direct contact or 0.3mm foam/TPU ring -> zero sub-0.8mm features!)
-    back = m3d.Manifold.batch_boolean([back_base, back_rim, mic_boss_outer, duct_outer] + snap_tabs + bot_rails, m3d.OpType.Add)
-    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_duct_horiz], m3d.OpType.Add)
+    # Clear duct_outer inside the gasket locating counterbore so the gasket seat is cleanly flat at Z = -0.35
+    gasket_clear = cyl_z(mk_h["x"], mk_h["y"], -0.35, 0.10, 1.55, 36)
+
+    back = m3d.Manifold.batch_boolean([back_base, back_rim, mic_boss_base, mic_loc_rim, duct_outer] + snap_tabs + bot_rails, m3d.OpType.Add)
+    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_duct_horiz, gasket_clear], m3d.OpType.Add)
 
     # 2b. Shallow Command Strip Recess on outer back face (Z = -4.20..-3.60, 0.6 mm deep -> leaves 1.6 mm solid floor!)
     # Standard 3M Small Command Strip: 16 x 38 mm, centered at x=14.0, y=26.0 (completely clear of mic channel on left!)
@@ -339,7 +346,7 @@ def build_enclosure(pcb):
         "mic_inlet":     {"design": (mk_h["x"], mk_h["y"]),   "pcbnew": (mk_h["x"], mk_h["y"]),   "desc": "1.2mm bore + 1.4x1.2mm left duct (port on x=0)"},
         "buzzer_grille": {"design": (ox1, bz1["y"]),          "pcbnew": (ox1, bz1["y"]),          "desc": "3x (1.1x1.8mm) slots on right wall (+X)"},
         "led_window":    {"design": (d1["x"], d1["y"]),       "pcbnew": (d1["x"], d1["y"]),       "desc": "3.6x3.6mm front window + light baffle"},
-        "button":        {"design": (sw1["x"], sw1["y"]),     "pcbnew": (sw1["x"], sw1["y"]),     "desc": "Cantilever flexure + 3.4mm boss (0.15mm gap)"},
+        "button":        {"design": (sw1["x"], sw1["y"]),     "pcbnew": (sw1["x"], sw1["y"]),     "desc": "Cantilever flexure + 3.4mm boss (0.40mm rest gap, 0.65mm travel)"},
         "usbc_port":     {"design": (j1["x"], j1_z_center),   "pcbnew": (j1["x"], j1_z_center),   "desc": f"{USBC_W}x{USBC_H}mm rounded stadium (bottom wall)"},
     }
     return front, back, openings
