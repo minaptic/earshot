@@ -177,7 +177,20 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     }
     double avg_bin_power = sum_bin_power / (double)(88 - 7 + 1);
 
-    out->peak_hz = (uint16_t)(best_bin * (SAMPLE_RATE_HZ / FRAME_SAMPLES));
+    /* Parabolic peak interpolation across [b-1, b, b+1] -> ~3 Hz pitch accuracy */
+    float interp_bin = (float)best_bin;
+    if (best_bin > 7 && best_bin < 88) {
+        float mL = sqrtf(s_fft_re[best_bin - 1] * s_fft_re[best_bin - 1] + s_fft_im[best_bin - 1] * s_fft_im[best_bin - 1]);
+        float mC = sqrtf((float)best_power);
+        float mR = sqrtf(s_fft_re[best_bin + 1] * s_fft_re[best_bin + 1] + s_fft_im[best_bin + 1] * s_fft_im[best_bin + 1]);
+        float denom = (mL - 2.0f * mC + mR);
+        if (fabsf(denom) > 1e-6f) {
+            float delta = 0.5f * (mL - mR) / denom;
+            if (delta > -0.5f && delta < 0.5f) interp_bin += delta;
+        }
+    }
+
+    out->peak_hz = (uint16_t)(interp_bin * ((float)SAMPLE_RATE_HZ / (float)FRAME_SAMPLES) + 0.5f);
     out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_bin_power + 1e-12)));
     out->rms = rms;
     out->crest = (rms > 1e-5f) ? (peak_abs / rms) : 1.0f;
@@ -198,6 +211,7 @@ static void dsp_task(void *arg)
     uint32_t tone_start_ms = 0;
     uint32_t last_pulse_end_ms = 0;
     uint16_t active_freq = 0;
+    float    freq_ema = 0.0f;
     uint16_t pending_freq = 0;
     uint8_t  pending_cnt = 0;
     float tone_peak_rms = 0.0f;
@@ -348,12 +362,15 @@ static void dsp_task(void *arg)
             tone_on = true;
             tone_start_ms = now_ms;
             active_freq = f.peak_hz;
+            freq_ema = (float)f.peak_hz;
             pending_cnt = 0;
             tone_peak_rms = f.rms;
         } else if (is_tone && tone_on) {
             if (f.rms > tone_peak_rms) tone_peak_rms = f.rms;
-            /* Detect legato pitch change (> 100 Hz held for 2 consecutive frames) */
-            if (abs((int)f.peak_hz - (int)active_freq) >= 100) {
+            /* Detect legato pitch change (>= 8% relative shift held for 2 frames) */
+            float shift_thresh = freq_ema * 0.08f;
+            if (shift_thresh < 60.0f) shift_thresh = 60.0f;
+            if (fabsf((float)f.peak_hz - freq_ema) >= shift_thresh) {
                 if (abs((int)f.peak_hz - (int)pending_freq) <= 65) {
                     pending_cnt++;
                 } else {
@@ -363,18 +380,20 @@ static void dsp_task(void *arg)
                 if (pending_cnt >= 2 && (now_ms - tone_start_ms) >= 90) {
                     note_ended = true;
                     legato_restart = true;
-                    ended_freq = active_freq;
+                    ended_freq = (uint16_t)(freq_ema + 0.5f);
                     next_freq = pending_freq;
                     pending_cnt = 0;
                 }
             } else {
                 pending_cnt = 0;
+                freq_ema = freq_ema * 0.7f + (float)f.peak_hz * 0.3f;
+                active_freq = (uint16_t)(freq_ema + 0.5f);
             }
         } else if (!is_tone && tone_on) {
             tone_on = false;
             pending_cnt = 0;
             note_ended = true;
-            ended_freq = active_freq;
+            ended_freq = (uint16_t)(freq_ema + 0.5f);
         }
 
         if (note_ended) {
@@ -386,6 +405,7 @@ static void dsp_task(void *arg)
             if (legato_restart) {
                 tone_start_ms = now_ms;
                 active_freq = next_freq;
+                freq_ema = (float)next_freq;
                 tone_peak_rms = f.rms;
             }
             active_freq = legato_restart ? next_freq : saved_freq;
