@@ -384,10 +384,10 @@ static void dsp_task(void *arg)
         frame_features_t f = {0};
         analyze_frame(pcm_buf, FRAME_SAMPLES, &f);
 
-        /* Adaptive noise floor tracks quiet frames slowly */
-        if (f.rms < noise_floor * 2.0f) {
+        /* Adaptive noise floor tracks quiet non-tonal frames only */
+        if (f.snr_db < 12.0f && f.rms < noise_floor * 2.0f) {
             noise_floor = noise_floor * 0.98f + f.rms * 0.02f;
-            if (noise_floor < 0.001f) noise_floor = 0.001f;
+            if (noise_floor < 0.0005f) noise_floor = 0.0005f;
         }
         if ((now_ms - boot_ms) < 1500) continue;
         if ((int32_t)(xTaskGetTickCount() - s_mute_until_tick) < 0) {
@@ -403,7 +403,7 @@ static void dsp_task(void *arg)
         s_state.last_snr_db = f.snr_db;
         s_state.noise_floor_dbfs = 20.0f * log10f(noise_floor + 1e-6f);
 
-        bool above_floor = (f.rms > noise_floor * (3.0f * sens_scale)) && (f.rms >= 0.009f);
+        bool above_floor = (f.rms > noise_floor * (1.8f * sens_scale)) && (f.rms >= 0.0025f);
         bool is_tone = (f.snr_db >= thresh_db) && above_floor;
 
         if (s_state.learning) {
@@ -487,7 +487,7 @@ static void dsp_task(void *arg)
                 active_freq = (uint16_t)(freq_ema + 0.5f);
 
                 /* Detect same-pitch re-articulation (e.g. repeated E-E-E notes via breath dip) */
-                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.012f && (now_ms - tone_start_ms) >= 120) {
+                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.0035f && (now_ms - tone_start_ms) >= 120) {
                     note_ended = true;
                     legato_restart = true;
                     end_ms = (dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
@@ -529,7 +529,7 @@ static void dsp_task(void *arg)
 
             if (s_state.learning) {
                 if ((int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.012f && s_state.learning_slot >= 0) {
+                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.0030f && s_state.learning_slot >= 0) {
                     if (learn_notes < EARSHOT_MAX_NOTES) {
                         learn_hz[learn_notes] = saved_freq;
                         learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
@@ -630,7 +630,7 @@ static void dsp_task(void *arg)
             }
 
             /* Learned Appliance Slots (multi-note / multi-pulse cadence + duration matcher) */
-            if (dur_ms >= 90 && saved_rms >= 0.010f) {
+            if (dur_ms >= 90 && saved_rms >= 0.0030f) {
                 for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                     earshot_slot_t *sl = &s_state.slots[i];
                     if (!sl->enabled) continue;
