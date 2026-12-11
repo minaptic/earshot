@@ -630,43 +630,53 @@ static void dsp_task(void *arg)
             }
 
             /* Learned Appliance Slots (multi-note / multi-pulse cadence + duration matcher) */
-            for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
-                earshot_slot_t *sl = &s_state.slots[i];
-                if (!sl->enabled || saved_rms < 0.010f) continue;
-                uint8_t ncount = (sl->note_count >= 1 && sl->note_count <= EARSHOT_MAX_NOTES) ? sl->note_count : 1;
-                uint8_t idx = slot_match_idx[i];
+            if (dur_ms >= 90 && saved_rms >= 0.010f) {
+                for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
+                    earshot_slot_t *sl = &s_state.slots[i];
+                    if (!sl->enabled) continue;
+                    uint8_t ncount = (sl->note_count >= 1 && sl->note_count <= EARSHOT_MAX_NOTES) ? sl->note_count : 1;
+                    uint8_t idx = slot_match_idx[i];
 
-                if (idx > 0) {
-                    uint32_t expected_gap = sl->note_gap_ms[idx];
-                    uint32_t max_gap = (expected_gap * 2 + 400);
-                    if (max_gap < 900) max_gap = 900;
-                    if ((orig_start_ms - slot_last_end_ms[i]) > max_gap) {
-                        idx = 0;
-                        slot_match_idx[i] = 0;
+                    if (idx > 0) {
+                        uint32_t expected_gap = sl->note_gap_ms[idx];
+                        uint32_t max_gap = (expected_gap * 2 + 400);
+                        if (max_gap < 900) max_gap = 900;
+                        if ((orig_start_ms - slot_last_end_ms[i]) > max_gap) {
+                            idx = 0;
+                            slot_match_idx[i] = 0;
+                        }
                     }
-                }
 
-                uint16_t exp_hz = sl->note_hz[idx] ? sl->note_hz[idx] : sl->target_hz;
-                uint16_t exp_dur = sl->note_dur_ms[idx] ? sl->note_dur_ms[idx] : sl->min_pulse_ms;
-                uint32_t min_d = (exp_dur * 30) / 100;
-                uint32_t max_d = (exp_dur * 250) / 100 + 120;
-                if (min_d < 60) min_d = 60;
-                uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
+                    uint16_t exp_hz = sl->note_hz[idx] ? sl->note_hz[idx] : sl->target_hz;
+                    uint16_t exp_dur = sl->note_dur_ms[idx] ? sl->note_dur_ms[idx] : sl->min_pulse_ms;
+                    uint32_t min_d = (exp_dur * 30) / 100;
+                    uint32_t max_d = (exp_dur * 250) / 100 + 120;
+                    if (min_d < 60) min_d = 60;
+                    uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
 
-                if (abs((int)saved_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d) {
-                    slot_last_end_ms[i] = end_ms;
-                    idx++;
-                    if (idx >= ncount) {
-                        slot_match_idx[i] = 0;
-                        sl->active = true;
-                        sl->trigger_count++;
-                        s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
-                        if (s_slot_cb) s_slot_cb(i, true, saved_freq);
-                    } else {
-                        slot_match_idx[i] = idx;
+                    if (abs((int)saved_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d) {
+                        slot_last_end_ms[i] = end_ms;
+                        idx++;
+                        if (idx >= ncount) {
+                            slot_match_idx[i] = 0;
+                            sl->active = true;
+                            sl->trigger_count++;
+                            s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
+                            if (s_slot_cb) s_slot_cb(i, true, saved_freq);
+                        } else {
+                            slot_match_idx[i] = idx;
+                        }
+                    } else if (idx > 0) {
+                        uint16_t prev_hz = sl->note_hz[idx - 1] ? sl->note_hz[idx - 1] : sl->target_hz;
+                        if (abs((int)saved_freq - (int)prev_hz) <= tol) {
+                            /* Same-pitch continuation/tail of previous note: keep progress */
+                            slot_last_end_ms[i] = end_ms;
+                        } else {
+                            uint16_t f0 = sl->note_hz[0] ? sl->note_hz[0] : sl->target_hz;
+                            slot_match_idx[i] = (abs((int)saved_freq - (int)f0) <= tol) ? 1 : 0;
+                            if (slot_match_idx[i] == 1) slot_last_end_ms[i] = end_ms;
+                        }
                     }
-                } else if (idx > 0) {
-                    slot_match_idx[i] = 0;
                 }
             }
         }
