@@ -1,0 +1,13 @@
+(version 1)
+(rule "JLCPCB_2L_Clearance"
+  (constraint clearance (min 0.14mm))
+)
+(rule "JLCPCB_2L_Track"
+  (constraint track_width (min 0.14mm))
+)
+(rule "JLCPCB_2L_Via"
+  (constraint via_diameter (min 0.45mm))
+  (constraint hole_size (min 0.25mm))
+  (constraint hole_clearance (min 0.20mm))
+  (constraint hole_to_hole (min 0.20mm))
+)

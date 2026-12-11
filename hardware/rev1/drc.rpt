@@ -1,0 +1,236 @@
+** Drc report for earshot-rev1.kicad_pcb **
+** Created on 2026-12-11T11:10:29-0500 **
+** Report includes: Errors, Warnings, Exclusions **
+
+** Found 40 DRC violations **
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(12.5700 mm, 35.0000 mm): Reference field of R8
+    @(13.4775 mm, 35.2373 mm): Segment of R8 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(12.1500 mm, 31.0000 mm): Reference field of D2
+    @(11.0594 mm, 31.3100 mm): Segment of C6 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(12.1500 mm, 31.0000 mm): Reference field of D2
+    @(11.2000 mm, 32.0000 mm): Reference field of Q1
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(2.0775 mm, 15.4373 mm): Segment of R4 on F.Silkscreen
+    @(1.1700 mm, 15.2000 mm): Reference field of R4
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(2.1750 mm, 23.6500 mm): Segment of MK1 on F.Silkscreen
+    @(2.8000 mm, 23.9700 mm): Reference field of C7
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(5.0250 mm, 23.6500 mm): Segment of MK1 on F.Silkscreen
+    @(2.8000 mm, 23.9700 mm): Reference field of C7
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(12.1100 mm, 29.1600 mm): Segment of U4 on F.Silkscreen
+    @(11.2000 mm, 29.3700 mm): Reference field of C6
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(2.0900 mm, 11.7406 mm): Segment of C4 on F.Silkscreen
+    @(1.1700 mm, 11.6000 mm): Reference field of C4
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(2.6594 mm, 25.9100 mm): Segment of C7 on F.Silkscreen
+    @(3.4000 mm, 26.0000 mm): Reference field of U2
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(3.4000 mm, 30.5700 mm): Reference field of C1
+    @(4.3100 mm, 29.9600 mm): Segment of U2 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(2.0775 mm, 8.2373 mm): Segment of R3 on F.Silkscreen
+    @(1.1700 mm, 8.0000 mm): Reference field of R3
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(13.0000 mm, 18.3000 mm): Reference field of U1
+    @(11.6000 mm, 18.4000 mm): Reference field of D1
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(22.8775 mm, 14.6373 mm): Segment of R5 on F.Silkscreen
+    @(21.9700 mm, 14.4000 mm): Reference field of R5
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(21.9700 mm, 7.6000 mm): Reference field of C3
+    @(22.8900 mm, 7.7406 mm): Segment of C3 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(22.8900 mm, 11.1406 mm): Segment of C5 on F.Silkscreen
+    @(21.9700 mm, 11.0000 mm): Reference field of C5
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(12.5700 mm, 35.0000 mm): Reference field of R8
+    @(11.9600 mm, 34.9600 mm): Segment of Q1 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(23.2900 mm, 17.5406 mm): Segment of C8 on F.Silkscreen
+    @(22.3700 mm, 17.4000 mm): Reference field of C8
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(20.6000 mm, 24.9000 mm): Reference field of BZ1
+    @(22.1500 mm, 24.3000 mm): Segment of SW1 on F.Silkscreen
+[silk_overlap]: Silkscreen overlap
+    Rule: board setup constraints silk; warning
+    @(20.6000 mm, 24.9000 mm): Reference field of BZ1
+    @(19.1000 mm, 24.7500 mm): Segment of SW1 on F.Silkscreen
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(2.8000 mm, 23.9700 mm): Reference field of C7
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(11.2000 mm, 29.3700 mm): Reference field of C6
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(7.4000 mm, 24.5700 mm): Reference field of R6
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(3.4000 mm, 26.0000 mm): Reference field of U2
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(5.7700 mm, 28.6000 mm): Reference field of C2
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(12.1500 mm, 31.0000 mm): Reference field of D2
+[silk_over_copper]: Silkscreen clipped by solder mask
+    Local override; warning
+    @(12.5700 mm, 35.0000 mm): Reference field of R8
+[lib_footprint_mismatch]: Footprint 'R_0603_1608Metric' does not match copy in library 'Resistor_SMD'.
+    Local override; warning
+    @(2.6000 mm, 15.2000 mm): Footprint R4
+[lib_footprint_mismatch]: Footprint 'R_0603_1608Metric' does not match copy in library 'Resistor_SMD'.
+    Local override; warning
+    @(2.6000 mm, 8.0000 mm): Footprint R3
+[lib_footprint_mismatch]: Footprint 'C_0603_1608Metric' does not match copy in library 'Capacitor_SMD'.
+    Local override; warning
+    @(23.8000 mm, 17.4000 mm): Footprint C8
+[lib_footprint_mismatch]: Footprint 'C_0603_1608Metric' does not match copy in library 'Capacitor_SMD'.
+    Local override; warning
+    @(7.2000 mm, 28.6000 mm): Footprint C2
+[lib_footprint_mismatch]: Footprint 'C_0603_1608Metric' does not match copy in library 'Capacitor_SMD'.
+    Local override; warning
+    @(23.4000 mm, 11.0000 mm): Footprint C5
+[lib_footprint_mismatch]: Footprint 'R_0603_1608Metric' does not match copy in library 'Resistor_SMD'.
+    Local override; warning
+    @(7.4000 mm, 33.8000 mm): Footprint R7
+[lib_footprint_mismatch]: Footprint 'C_0603_1608Metric' does not match copy in library 'Capacitor_SMD'.
+    Local override; warning
+    @(23.4000 mm, 7.6000 mm): Footprint C3
+[lib_footprint_mismatch]: Footprint 'C_0603_1608Metric' does not match copy in library 'Capacitor_SMD'.
+    Local override; warning
+    @(2.6000 mm, 11.6000 mm): Footprint C4
+[lib_footprint_mismatch]: Footprint 'D_SOD-323' does not match copy in library 'Diode_SMD'.
+    Local override; warning
+    @(14.0000 mm, 31.0000 mm): Footprint D2
+[lib_footprint_mismatch]: Footprint 'R_0603_1608Metric' does not match copy in library 'Resistor_SMD'.
+    Local override; warning
+    @(14.0000 mm, 35.0000 mm): Footprint R8
+[lib_footprint_mismatch]: Footprint 'ESP32-C6-MINI-1' does not match copy in library 'RF_Module'.
+    Local override; warning
+    @(13.0000 mm, 11.4000 mm): Footprint U1
+[lib_footprint_mismatch]: Footprint 'R_0603_1608Metric' does not match copy in library 'Resistor_SMD'.
+    Local override; warning
+    @(23.4000 mm, 14.4000 mm): Footprint R5
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(24.5000 mm, 46.0000 mm): Segment on Edge.Cuts
+    @(8.3000 mm, 45.2500 mm): Segment of J1 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning
+    @(24.5000 mm, 46.0000 mm): Segment on Edge.Cuts
+    @(17.7000 mm, 45.2500 mm): Segment of J1 on F.Silkscreen
+
+** Found 0 unconnected pads **
+
+** Found 28 Footprint errors **
+[footprint_symbol_mismatch]: Buzzer_Beeper:MagneticBuzzer_CUI_CMT-8504-100-SMT doesn't match footprint given by symbol ().
+    Local override; warning
+    @(20.4000 mm, 30.8000 mm): Footprint BZ1
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(3.4000 mm, 32.0000 mm): Footprint C1
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(7.2000 mm, 28.6000 mm): Footprint C2
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(23.4000 mm, 7.6000 mm): Footprint C3
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(2.6000 mm, 11.6000 mm): Footprint C4
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(23.4000 mm, 11.0000 mm): Footprint C5
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(11.2000 mm, 30.8000 mm): Footprint C6
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(2.8000 mm, 25.4000 mm): Footprint C7
+[footprint_symbol_mismatch]: Capacitor_SMD:C_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(23.8000 mm, 17.4000 mm): Footprint C8
+[footprint_symbol_mismatch]: Local:LED_SKC6812RGBW_5050_BottomPad doesn't match footprint given by symbol ().
+    Local override; warning
+    @(11.6000 mm, 21.8000 mm): Footprint D1
+[footprint_symbol_mismatch]: Diode_SMD:D_SOD-323 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(14.0000 mm, 31.0000 mm): Footprint D2
+[footprint_symbol_mismatch]: Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(13.0000 mm, 43.2500 mm): Footprint J1
+[footprint_symbol_mismatch]: Connector_PinHeader_1.27mm:PinHeader_1x04_P1.27mm_Vertical doesn't match footprint given by symbol ().
+    Local override; warning
+    @(23.4000 mm, 40.0000 mm): Footprint J2
+[footprint_symbol_mismatch]: Sensor_Audio:InvenSense_ICS-43434-6_3.5x2.65mm doesn't match footprint given by symbol ().
+    Local override; warning
+    @(3.6000 mm, 21.8000 mm): Footprint MK1
+[footprint_symbol_mismatch]: Package_TO_SOT_SMD:SOT-23 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(11.2000 mm, 34.4000 mm): Footprint Q1
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(3.4000 mm, 37.0000 mm): Footprint R1
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(20.2000 mm, 38.2000 mm): Footprint R2
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(2.6000 mm, 8.0000 mm): Footprint R3
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(2.6000 mm, 15.2000 mm): Footprint R4
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(23.4000 mm, 14.4000 mm): Footprint R5
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(7.4000 mm, 26.0000 mm): Footprint R6
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(7.4000 mm, 33.8000 mm): Footprint R7
+[footprint_symbol_mismatch]: Resistor_SMD:R_0603_1608Metric doesn't match footprint given by symbol ().
+    Local override; warning
+    @(14.0000 mm, 35.0000 mm): Footprint R8
+[footprint_symbol_mismatch]: Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A doesn't match footprint given by symbol ().
+    Local override; warning
+    @(20.4000 mm, 22.0000 mm): Footprint SW1
+[footprint_symbol_mismatch]: RF_Module:ESP32-C6-MINI-1 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(13.0000 mm, 11.4000 mm): Footprint U1
+[footprint_symbol_mismatch]: Package_TO_SOT_SMD:SOT-23-5 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(3.4000 mm, 28.4000 mm): Footprint U2
+[footprint_symbol_mismatch]: Package_TO_SOT_SMD:SOT-23-6 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(4.4000 mm, 41.2000 mm): Footprint U3
+[footprint_symbol_mismatch]: Package_TO_SOT_SMD:SOT-23-5 doesn't match footprint given by symbol ().
+    Local override; warning
+    @(11.2000 mm, 27.6000 mm): Footprint U4
+
+** End of Report **
