@@ -86,7 +86,7 @@ static void save_slots_nvs(void)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_blob(h, "slots_v3", s_state.slots, sizeof(s_state.slots));
+        nvs_set_blob(h, "slots_v4", s_state.slots, sizeof(s_state.slots));
         nvs_set_u8(h, "sens", s_state.sensitivity);
         nvs_commit(h);
         nvs_close(h);
@@ -105,7 +105,7 @@ static void load_slots_nvs(void)
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         size_t sz = sizeof(s_state.slots);
-        if (nvs_get_blob(h, "slots_v3", s_state.slots, &sz) == ESP_OK) {
+        if (nvs_get_blob(h, "slots_v4", s_state.slots, &sz) == ESP_OK) {
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 s_state.slots[i].active = false;
             }
@@ -447,9 +447,9 @@ static void dsp_task(void *arg)
                 dip_min_rms = f.rms;
             }
 
-            /* Detect legato pitch change (>= 6% relative shift held for 2 frames) */
-            float shift_thresh = freq_ema * 0.06f;
-            if (shift_thresh < 50.0f) shift_thresh = 50.0f;
+            /* Detect legato pitch change (>= 4.5% relative shift — catches musical half-steps at 5.95%) */
+            float shift_thresh = freq_ema * 0.045f;
+            if (shift_thresh < 40.0f) shift_thresh = 40.0f;
             if (fabsf((float)f.peak_hz - freq_ema) >= shift_thresh) {
                 if (abs((int)f.peak_hz - (int)pending_freq) <= 65) {
                     pending_cnt++;
@@ -488,7 +488,7 @@ static void dsp_task(void *arg)
                 active_freq = (uint16_t)(freq_ema + 0.5f);
 
                 /* Detect same-pitch re-articulation (e.g. repeated E-E-E notes via breath dip) */
-                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.0035f && (now_ms - tone_start_ms) >= 120) {
+                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.0025f && (now_ms - tone_start_ms) >= 120) {
                     note_ended = true;
                     legato_restart = true;
                     end_ms = (dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
@@ -530,7 +530,7 @@ static void dsp_task(void *arg)
 
             if (s_state.learning) {
                 if ((int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.0030f && s_state.learning_slot >= 0) {
+                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.0018f && s_state.learning_slot >= 0) {
                     if (learn_notes < EARSHOT_MAX_NOTES) {
                         learn_hz[learn_notes] = saved_freq;
                         learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
