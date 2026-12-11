@@ -403,7 +403,7 @@ static void dsp_task(void *arg)
         s_state.last_snr_db = f.snr_db;
         s_state.noise_floor_dbfs = 20.0f * log10f(noise_floor + 1e-6f);
 
-        bool above_floor = (f.rms > noise_floor * (3.0f * sens_scale)) && (f.rms >= 0.012f);
+        bool above_floor = (f.rms > noise_floor * (3.0f * sens_scale)) && (f.rms >= 0.009f);
         bool is_tone = (f.snr_db >= thresh_db) && above_floor;
 
         if (s_state.learning) {
@@ -456,13 +456,26 @@ static void dsp_task(void *arg)
                     pending_freq = f.peak_hz;
                     pending_cnt = 1;
                 }
-                if (pending_cnt >= 2 && (now_ms - tone_start_ms) >= 90) {
-                    note_ended = true;
-                    legato_restart = true;
-                    end_ms = (in_dip && dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
-                    ended_freq = (note_pitch_cnt > 0) ? median_u16(note_pitches, note_pitch_cnt) : (uint16_t)(freq_ema + 0.5f);
-                    next_freq = f.peak_hz;
-                    pending_cnt = 0;
+                if (pending_cnt >= 2) {
+                    if ((now_ms - tone_start_ms) >= 90 && note_pitch_cnt >= 3) {
+                        note_ended = true;
+                        legato_restart = true;
+                        end_ms = (in_dip && dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
+                        ended_freq = (note_pitch_cnt > 0) ? median_u16(note_pitches, note_pitch_cnt) : (uint16_t)(freq_ema + 0.5f);
+                        next_freq = f.peak_hz;
+                        pending_cnt = 0;
+                    } else {
+                        /* Discard 1-2 frame attack overtone/transient and lock onto steady pitch */
+                        active_freq = f.peak_hz;
+                        freq_ema = (float)f.peak_hz;
+                        note_pitch_cnt = 0;
+                        note_pitches[note_pitch_cnt++] = pending_freq;
+                        note_pitches[note_pitch_cnt++] = f.peak_hz;
+                        tone_peak_rms = f.rms;
+                        dip_min_rms = f.rms;
+                        in_dip = false;
+                        pending_cnt = 0;
+                    }
                 }
             } else {
                 pending_cnt = 0;
@@ -474,7 +487,7 @@ static void dsp_task(void *arg)
                 active_freq = (uint16_t)(freq_ema + 0.5f);
 
                 /* Detect same-pitch re-articulation (e.g. repeated E-E-E notes via breath dip) */
-                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.04f && (now_ms - tone_start_ms) >= 120) {
+                if (in_dip && f.rms >= dip_min_rms * 1.8f && f.rms >= 0.012f && (now_ms - tone_start_ms) >= 120) {
                     note_ended = true;
                     legato_restart = true;
                     end_ms = (dip_start_ms > tone_start_ms + 60) ? dip_start_ms : now_ms;
@@ -516,7 +529,7 @@ static void dsp_task(void *arg)
 
             if (s_state.learning) {
                 if ((int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.045f && s_state.learning_slot >= 0) {
+                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.012f && s_state.learning_slot >= 0) {
                     if (learn_notes < EARSHOT_MAX_NOTES) {
                         learn_hz[learn_notes] = saved_freq;
                         learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
@@ -619,7 +632,7 @@ static void dsp_task(void *arg)
             /* Learned Appliance Slots (multi-note / multi-pulse cadence + duration matcher) */
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 earshot_slot_t *sl = &s_state.slots[i];
-                if (!sl->enabled || saved_rms < 0.025f) continue;
+                if (!sl->enabled || saved_rms < 0.010f) continue;
                 uint8_t ncount = (sl->note_count >= 1 && sl->note_count <= EARSHOT_MAX_NOTES) ? sl->note_count : 1;
                 uint8_t idx = slot_match_idx[i];
 
