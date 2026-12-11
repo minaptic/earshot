@@ -267,7 +267,9 @@ static void dsp_task(void *arg)
     uint32_t dip_start_ms = 0;
     bool  in_dip = false;
     int t3_pulses = 0;
+    uint16_t t3_freq = 0;
     int t4_pulses = 0;
+    uint16_t t4_freq = 0;
 
     /* Multi-note learn capture & per-slot sequence matcher */
     uint8_t  learn_notes = 0;
@@ -512,56 +514,64 @@ static void dsp_task(void *arg)
             }
             active_freq = legato_restart ? next_freq : saved_freq;
 
-            if (s_state.learning && (int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
-                dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.045f && s_state.learning_slot >= 0) {
-                if (learn_notes < EARSHOT_MAX_NOTES) {
-                    learn_hz[learn_notes] = saved_freq;
-                    learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
-                    uint16_t g = (learn_notes == 0) ? 0 : (uint16_t)(orig_start_ms > learn_last_end_ms ? (orig_start_ms - learn_last_end_ms) : 0);
-                    if (learn_notes > 0 && g < 35 && abs((int)saved_freq - (int)learn_hz[learn_notes - 1]) < 40) {
-                        g = 35; /* Audible articulation between repeated same-pitch notes */
+            if (s_state.learning) {
+                if ((int32_t)(xTaskGetTickCount() - s_learn_arm_tick) >= 0 &&
+                    dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.045f && s_state.learning_slot >= 0) {
+                    if (learn_notes < EARSHOT_MAX_NOTES) {
+                        learn_hz[learn_notes] = saved_freq;
+                        learn_dur[learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
+                        uint16_t g = (learn_notes == 0) ? 0 : (uint16_t)(orig_start_ms > learn_last_end_ms ? (orig_start_ms - learn_last_end_ms) : 0);
+                        if (learn_notes > 0 && g < 35 && abs((int)saved_freq - (int)learn_hz[learn_notes - 1]) < 40) {
+                            g = 35; /* Audible articulation between repeated same-pitch notes */
+                        }
+                        learn_gap[learn_notes] = g;
+                        learn_last_end_ms = end_ms;
+                        learn_notes++;
+                        ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
+                                 learn_notes, EARSHOT_MAX_NOTES, saved_freq, (unsigned long)dur_ms, learn_gap[learn_notes - 1]);
                     }
-                    learn_gap[learn_notes] = g;
-                    learn_last_end_ms = end_ms;
-                    learn_notes++;
-                    ESP_LOGI(TAG, "LEARN note %u/%u: %u Hz (%lu ms, gap %u ms)",
-                             learn_notes, EARSHOT_MAX_NOTES, saved_freq, (unsigned long)dur_ms, learn_gap[learn_notes - 1]);
-                }
-                if (learn_notes >= EARSHOT_MAX_NOTES) {
-                    int slot = s_state.learning_slot;
-                    earshot_slot_t *sl = &s_state.slots[slot];
-                    sl->enabled = true;
-                    sl->note_count = learn_notes;
-                    sl->target_hz = learn_hz[0];
-                    sl->tolerance_hz = 125;
-                    sl->min_pulse_ms = (uint16_t)(learn_dur[0] > 150 ? 100 : 80);
-                    for (int n = 0; n < learn_notes; n++) {
-                        sl->note_hz[n] = learn_hz[n];
-                        sl->note_dur_ms[n] = learn_dur[n];
-                        sl->note_gap_ms[n] = learn_gap[n];
+                    if (learn_notes >= EARSHOT_MAX_NOTES) {
+                        int slot = s_state.learning_slot;
+                        earshot_slot_t *sl = &s_state.slots[slot];
+                        sl->enabled = true;
+                        sl->note_count = learn_notes;
+                        sl->target_hz = learn_hz[0];
+                        sl->tolerance_hz = 125;
+                        sl->min_pulse_ms = (uint16_t)(learn_dur[0] > 150 ? 100 : 80);
+                        for (int n = 0; n < learn_notes; n++) {
+                            sl->note_hz[n] = learn_hz[n];
+                            sl->note_dur_ms[n] = learn_dur[n];
+                            sl->note_gap_ms[n] = learn_gap[n];
+                        }
+                        uint16_t f0 = sl->target_hz;
+                        learn_notes = 0;
+                        s_state.learning = false;
+                        s_state.learning_slot = -1;
+                        save_slots_nvs();
+                        xSemaphoreGive(s_lock);
+                        ESP_LOGI(TAG, "Learned slot %d '%s': %u notes (first=%u Hz)", slot, sl->name, sl->note_count, f0);
+                        if (s_learn_cb) s_learn_cb(slot, true, f0);
+                        continue;
                     }
-                    uint16_t f0 = sl->target_hz;
-                    learn_notes = 0;
-                    s_state.learning = false;
-                    s_state.learning_slot = -1;
-                    save_slots_nvs();
-                    xSemaphoreGive(s_lock);
-                    ESP_LOGI(TAG, "Learned slot %d '%s': %u notes (first=%u Hz)", slot, sl->name, sl->note_count, f0);
-                    if (s_learn_cb) s_learn_cb(slot, true, f0);
-                    continue;
                 }
+                /* Never run alarm/slot detectors while in Learn Mode */
                 xSemaphoreGive(s_lock);
                 continue;
             }
 
-            /* UL 217 T3 Smoke */
-            if (active_freq >= 2600 && active_freq <= 3800 && dur_ms >= 300 && dur_ms <= 750) {
-                t3_pulses = (gap_ms < 800) ? (t3_pulses + 1) : 1;
+            /* UL 217 T3 Smoke (3 identical-pitch pulses: 500ms ON / 500ms OFF, 2.6-3.8 kHz) */
+            if (saved_freq >= 2600 && saved_freq <= 3800 && dur_ms >= 300 && dur_ms <= 750) {
+                if (t3_pulses > 0 && gap_ms >= 250 && gap_ms <= 800 && abs((int)saved_freq - (int)t3_freq) <= 60) {
+                    t3_pulses++;
+                } else {
+                    t3_pulses = 1;
+                    t3_freq = saved_freq;
+                }
                 if (t3_pulses >= 3 && !s_state.smoke_alarm) {
                     s_state.smoke_alarm = true;
                     bool co = s_state.co_alarm, gl = s_state.glass_break;
                     xSemaphoreGive(s_lock);
-                    ESP_LOGW(TAG, "UL 217 T3 SMOKE ALARM (%u Hz)", active_freq);
+                    ESP_LOGW(TAG, "UL 217 T3 SMOKE ALARM (%u Hz)", saved_freq);
                     if (s_alarm_cb) s_alarm_cb(true, co, gl);
                     continue;
                 }
@@ -569,14 +579,19 @@ static void dsp_task(void *arg)
                 t3_pulses = 0;
             }
 
-            /* UL 2034 T4 CO */
-            if (active_freq >= 2600 && active_freq <= 3800 && dur_ms >= 60 && dur_ms <= 220) {
-                t4_pulses = (gap_ms < 350) ? (t4_pulses + 1) : 1;
+            /* UL 2034 T4 CO (4 identical-pitch pulses: 100ms ON / 100ms OFF, 2.6-3.8 kHz) */
+            if (saved_freq >= 2600 && saved_freq <= 3800 && dur_ms >= 60 && dur_ms <= 220) {
+                if (t4_pulses > 0 && gap_ms >= 40 && gap_ms <= 250 && abs((int)saved_freq - (int)t4_freq) <= 60) {
+                    t4_pulses++;
+                } else {
+                    t4_pulses = 1;
+                    t4_freq = saved_freq;
+                }
                 if (t4_pulses >= 4 && !s_state.co_alarm) {
                     s_state.co_alarm = true;
                     bool sm = s_state.smoke_alarm, gl = s_state.glass_break;
                     xSemaphoreGive(s_lock);
-                    ESP_LOGW(TAG, "UL 2034 T4 CO ALARM (%u Hz)", active_freq);
+                    ESP_LOGW(TAG, "UL 2034 T4 CO ALARM (%u Hz)", saved_freq);
                     if (s_alarm_cb) s_alarm_cb(sm, true, gl);
                     continue;
                 }
@@ -585,25 +600,26 @@ static void dsp_task(void *arg)
             }
 
             /* 2-Tone Doorbell Chime (600-2200 Hz, 2 distinct steady notes < 600 ms apart) */
-            if (active_freq >= 600 && active_freq <= 2200 && dur_ms >= 180 && dur_ms <= 1000 && tone_peak_rms >= 0.025f) {
-                if (chime_f1 > 0 && (tone_start_ms - chime_f1_end_ms) <= 600 &&
-                    abs((int)active_freq - (int)chime_f1) >= 100) {
+            if (saved_freq >= 600 && saved_freq <= 2200 && dur_ms >= 180 && dur_ms <= 1000 && saved_rms >= 0.025f) {
+                if (chime_f1 > 0 && (orig_start_ms - chime_f1_end_ms) <= 600 &&
+                    abs((int)saved_freq - (int)chime_f1) >= 100) {
+                    uint16_t prev_f1 = chime_f1;
                     s_state.doorbell = true;
                     s_state.doorbell_count++;
                     s_doorbell_clear_tick = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
                     chime_f1 = 0;
-                    ESP_LOGI(TAG, "Doorbell 2-tone chime detected (%u Hz -> %u Hz)", chime_f1, active_freq);
+                    ESP_LOGI(TAG, "Doorbell 2-tone chime detected (%u Hz -> %u Hz)", prev_f1, saved_freq);
                     if (s_event_cb) s_event_cb(true, s_state.water_running, s_state.bark_alert);
                 } else {
-                    chime_f1 = active_freq;
-                    chime_f1_end_ms = now_ms;
+                    chime_f1 = saved_freq;
+                    chime_f1_end_ms = end_ms;
                 }
             }
 
             /* Learned Appliance Slots (multi-note / multi-pulse cadence + duration matcher) */
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 earshot_slot_t *sl = &s_state.slots[i];
-                if (!sl->enabled || tone_peak_rms < 0.025f) continue;
+                if (!sl->enabled || saved_rms < 0.025f) continue;
                 uint8_t ncount = (sl->note_count >= 1 && sl->note_count <= EARSHOT_MAX_NOTES) ? sl->note_count : 1;
                 uint8_t idx = slot_match_idx[i];
 
@@ -611,7 +627,7 @@ static void dsp_task(void *arg)
                     uint32_t expected_gap = sl->note_gap_ms[idx];
                     uint32_t max_gap = (expected_gap * 2 + 400);
                     if (max_gap < 900) max_gap = 900;
-                    if ((tone_start_ms - slot_last_end_ms[i]) > max_gap) {
+                    if ((orig_start_ms - slot_last_end_ms[i]) > max_gap) {
                         idx = 0;
                         slot_match_idx[i] = 0;
                     }
@@ -624,15 +640,15 @@ static void dsp_task(void *arg)
                 if (min_d < 60) min_d = 60;
                 uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
 
-                if (abs((int)active_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d) {
-                    slot_last_end_ms[i] = now_ms;
+                if (abs((int)saved_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d) {
+                    slot_last_end_ms[i] = end_ms;
                     idx++;
                     if (idx >= ncount) {
                         slot_match_idx[i] = 0;
                         sl->active = true;
                         sl->trigger_count++;
                         s_slot_clear_tick[i] = xTaskGetTickCount() + pdMS_TO_TICKS(EVENT_HOLD_MS);
-                        if (s_slot_cb) s_slot_cb(i, true, active_freq);
+                        if (s_slot_cb) s_slot_cb(i, true, saved_freq);
                     } else {
                         slot_match_idx[i] = idx;
                     }
@@ -640,6 +656,12 @@ static void dsp_task(void *arg)
                     slot_match_idx[i] = 0;
                 }
             }
+        }
+
+        /* Never run Glass Break, Water, or Bark detectors during Learn Mode */
+        if (s_state.learning) {
+            xSemaphoreGive(s_lock);
+            continue;
         }
 
         /* --- 2. Glass Break (Stage 1: Loud Sharp HF Impulse + Stage 2: Broadband HF Shatter) --- */
