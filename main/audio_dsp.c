@@ -648,8 +648,8 @@ static void dsp_task(void *arg)
 
                 uint16_t exp_hz = sl->note_hz[idx] ? sl->note_hz[idx] : sl->target_hz;
                 uint16_t exp_dur = sl->note_dur_ms[idx] ? sl->note_dur_ms[idx] : sl->min_pulse_ms;
-                uint32_t min_d = (exp_dur * 45) / 100;
-                uint32_t max_d = (exp_dur * 220) / 100 + 80;
+                uint32_t min_d = (exp_dur * 30) / 100;
+                uint32_t max_d = (exp_dur * 250) / 100 + 120;
                 if (min_d < 60) min_d = 60;
                 uint16_t tol = sl->tolerance_hz < 130 ? sl->tolerance_hz : 130;
 
