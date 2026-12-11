@@ -174,7 +174,7 @@ void app_main(void)
                                     on_button_short, on_button_long));
     audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD,
                    on_alarm, on_slot_trigger, on_learn_result, on_acoustic_event);
-    xTaskCreate(serial_cmd_task, "ser_cmd", 2048, NULL, 2, NULL);
+    xTaskCreate(serial_cmd_task, "ser_cmd", 4096, NULL, 2, NULL);
 
     s_radio_mode = radio_mode_get();
     ESP_LOGI(TAG, "EarShot booting in %s mode", radio_mode_to_str(s_radio_mode));
