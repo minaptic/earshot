@@ -17,7 +17,8 @@ static const char *TAG = "STATUS_LED";
 static int s_btn_gpio = -1;
 static int s_buzzer_gpio = -1;
 static button_short_cb_t s_short_cb = NULL;
-static button_long_cb_t s_long_cb = NULL;
+static button_med_cb_t   s_med_cb = NULL;
+static button_long_cb_t  s_long_cb = NULL;
 static QueueHandle_t s_btn_q = NULL;
 static QueueHandle_t s_melody_q = NULL;
 
@@ -112,7 +113,9 @@ static void melody_task(void *arg)
 
 void status_led_set_state(earshot_led_state_t state)
 {
-    s_blink_remaining = (state == LED_STATE_LEARN_OK || state == LED_STATE_APPLIANCE_HIT) ? 1 : 0;
+    s_blink_remaining = (state == LED_STATE_SLOT_SELECT ||
+                         state == LED_STATE_LEARN_OK ||
+                         state == LED_STATE_APPLIANCE_HIT) ? 1 : 0;
     s_state = state;
 }
 
@@ -141,13 +144,15 @@ static void led_anim_task(void *arg)
             status_led_set_rgb(90, 45, 0); /* Solid AMBER */
             vTaskDelay(pdMS_TO_TICKS(150));
             break;
+        case LED_STATE_SLOT_SELECT:
         case LED_STATE_LEARN_OK:
         case LED_STATE_APPLIANCE_HIT: {
             uint8_t n = s_blink_remaining;
             s_blink_remaining = 0;
             for (uint8_t i = 0; i < n; i++) {
-                if (st == LED_STATE_LEARN_OK) status_led_set_rgb(0, 100, 0);
-                else                          status_led_set_rgb(80, 80, 80);
+                if (st == LED_STATE_SLOT_SELECT)   status_led_set_rgb(0, 90, 110);  /* CYAN */
+                else if (st == LED_STATE_LEARN_OK) status_led_set_rgb(0, 100, 0);   /* GREEN */
+                else                               status_led_set_rgb(80, 80, 80);  /* WHITE */
                 vTaskDelay(pdMS_TO_TICKS(220));
                 status_led_set_rgb(0, 0, 0);
                 vTaskDelay(pdMS_TO_TICKS(180));
@@ -181,17 +186,23 @@ static void button_task(void *arg)
             if (gpio_get_level(s_btn_gpio) != 0) continue;
 
             uint32_t held_ms = 0;
+            bool med_fired = false;
             bool long_fired = false;
             while (gpio_get_level(s_btn_gpio) == 0) {
                 vTaskDelay(pdMS_TO_TICKS(50));
                 held_ms += 50;
-                if (held_ms >= 5000 && !long_fired) {
+                if (held_ms >= 1500 && !med_fired) {
+                    med_fired = true;
+                    ESP_LOGI(TAG, "1.5s button hold -> learn mode");
+                    if (s_med_cb) s_med_cb();
+                }
+                if (held_ms >= 6000 && !long_fired) {
                     long_fired = true;
-                    ESP_LOGW(TAG, "5s button hold -> factory reset");
+                    ESP_LOGW(TAG, "6s button hold -> factory reset");
                     if (s_long_cb) s_long_cb();
                 }
             }
-            if (!long_fired && s_short_cb) {
+            if (!med_fired && !long_fired && s_short_cb) {
                 ESP_LOGI(TAG, "Button short press (GPIO%d)", s_btn_gpio);
                 s_short_cb();
             }
@@ -200,11 +211,14 @@ static void button_task(void *arg)
 }
 
 esp_err_t status_led_init(int rgb_gpio, int btn_gpio, int buzzer_gpio,
-                          button_short_cb_t short_cb, button_long_cb_t long_cb)
+                          button_short_cb_t short_cb,
+                          button_med_cb_t med_cb,
+                          button_long_cb_t long_cb)
 {
     s_btn_gpio = btn_gpio;
     s_buzzer_gpio = buzzer_gpio;
     s_short_cb = short_cb;
+    s_med_cb = med_cb;
     s_long_cb = long_cb;
 
     ESP_ERROR_CHECK(ws2812_init(rgb_gpio));

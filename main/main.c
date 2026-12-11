@@ -24,6 +24,7 @@ static const char *TAG = "EARSHOT_MAIN";
 #define PIN_BUZZER_PWM  GPIO_NUM_20  /* D9 */
 
 static radio_mode_t s_radio_mode = RADIO_MODE_ZIGBEE;
+static int s_selected_slot = -1;
 
 static void on_alarm(bool smoke, bool co, bool glass_break)
 {
@@ -101,12 +102,32 @@ static void on_button_short(void)
         status_led_set_state(LED_STATE_IDLE);
         return;
     }
-    int target_slot = 0;
-    for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
-        if (!st.slots[i].enabled) {
-            target_slot = i;
-            break;
+    /* Cycle through user slots 0..3 with CYAN blinks + melody preview if occupied */
+    s_selected_slot = (s_selected_slot + 1) % EARSHOT_MAX_SLOTS;
+    ESP_LOGI(TAG, "Selected slot %d (occupied=%d, notes=%u)",
+             s_selected_slot, st.slots[s_selected_slot].enabled, st.slots[s_selected_slot].note_count);
+    status_led_blink_count(LED_STATE_SLOT_SELECT, (uint8_t)(s_selected_slot + 1));
+    if (st.slots[s_selected_slot].enabled && st.slots[s_selected_slot].note_count > 0) {
+        play_slot_melody(s_selected_slot);
+    }
+}
+
+static void on_button_med(void)
+{
+    audio_dsp_state_t st = {0};
+    audio_dsp_get_state(&st);
+    if (st.learning) return;
+
+    int target_slot = s_selected_slot;
+    if (target_slot < 0 || target_slot >= EARSHOT_MAX_SLOTS) {
+        target_slot = 0;
+        for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
+            if (!st.slots[i].enabled) {
+                target_slot = i;
+                break;
+            }
         }
+        s_selected_slot = target_slot;
     }
     ESP_LOGI(TAG, "Entering LEARN mode for slot %d", target_slot);
     status_led_set_state(LED_STATE_LEARNING);
@@ -116,6 +137,7 @@ static void on_button_short(void)
 
 static void on_button_long(void)
 {
+    audio_dsp_cancel_learn();
     status_led_set_rgb(96, 0, 128);
     vTaskDelay(pdMS_TO_TICKS(400));
     status_led_set_rgb(0, 0, 0);
@@ -179,7 +201,7 @@ void app_main(void)
     gpio_install_isr_service(0);
 
     ESP_ERROR_CHECK(status_led_init(PIN_STATUS_RGB, PIN_BUTTON, PIN_BUZZER_PWM,
-                                    on_button_short, on_button_long));
+                                    on_button_short, on_button_med, on_button_long));
     audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD,
                    on_alarm, on_slot_trigger, on_learn_result, on_acoustic_event);
     xTaskCreate(serial_cmd_task, "ser_cmd", 4096, NULL, 2, NULL);
