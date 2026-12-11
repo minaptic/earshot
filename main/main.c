@@ -151,10 +151,13 @@ static void serial_cmd_task(void *arg)
             audio_dsp_state_t st = {0};
             audio_dsp_get_state(&st);
             char buf[160];
+            int len = snprintf(buf, sizeof(buf), "DSP floor=%.1fdBFS last=%uHz snr=%.1fdB learn=%d\n",
+                               st.noise_floor_dbfs, st.last_freq_hz, st.last_snr_db, st.learning);
+            usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
             for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
                 earshot_slot_t *sl = &st.slots[i];
-                int len = snprintf(buf, sizeof(buf), "SLOT %d [%s] en=%d notes=%u trig=%lu\n",
-                                   i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
+                len = snprintf(buf, sizeof(buf), "SLOT %d [%s] en=%d notes=%u trig=%lu\n",
+                               i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
                 usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
                 for (int k = 0; k < sl->note_count && k < EARSHOT_MAX_NOTES; k++) {
                     len = snprintf(buf, sizeof(buf), "  n%d: %uHz dur=%ums gap=%ums\n",

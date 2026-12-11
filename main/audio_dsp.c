@@ -404,7 +404,9 @@ static void dsp_task(void *arg)
         s_state.last_snr_db = f.snr_db;
         s_state.noise_floor_dbfs = 20.0f * log10f(noise_floor + 1e-6f);
 
-        bool above_floor = (f.rms > noise_floor * (1.8f * sens_scale)) && (f.rms >= 0.0018f);
+        /* FFT peak-to-avg SNR (>=14.1 dB) already rejects broadband room/HVAC noise;
+         * only require a small absolute floor so silent ADC thermal noise doesn't trigger. */
+        bool above_floor = (f.rms >= 0.0015f);
         bool is_tone = (f.snr_db >= thresh_db) && above_floor;
 
         if (s_state.learning) {
