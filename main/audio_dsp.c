@@ -1,5 +1,6 @@
 #include "audio_dsp.h"
 #include "driver/i2s_std.h"
+#include "driver/usb_serial_jtag.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -219,7 +220,7 @@ static void dump_pcm_frame_b64(const int16_t *pcm, size_t samples)
     }
     line[o++] = '\n';
     line[o] = '\0';
-    fwrite(line, 1, o, stdout);
+    usb_serial_jtag_write_bytes(line, o, pdMS_TO_TICKS(5));
 }
 
 static uint16_t median_u16(const uint16_t *src, uint8_t cnt)
@@ -372,8 +373,8 @@ static void dsp_task(void *arg)
             dump_pcm_frame_b64(pcm_buf, FRAME_SAMPLES);
             s_dump_frames--;
             if (s_dump_frames == 0) {
-                printf("PCM:END\n");
-                fflush(stdout);
+                const char end_msg[] = "PCM:END\n";
+                usb_serial_jtag_write_bytes(end_msg, sizeof(end_msg) - 1, pdMS_TO_TICKS(5));
             }
         }
 
