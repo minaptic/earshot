@@ -62,5 +62,6 @@ void audio_dsp_clear_alarms(void);
 void audio_dsp_set_sensitivity(uint8_t sensitivity);
 void audio_dsp_mute_ms(uint32_t ms);
 
-/* Bench test helper: simulates alarms, slots, or Tier-1 acoustic events */
+/* Bench test helpers */
 void audio_dsp_simulate_event(const char *kind, int slot_idx);
+void audio_dsp_dump_pcm(uint16_t frames);

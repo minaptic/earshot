@@ -31,6 +31,7 @@ static audio_event_cb_t s_event_cb = NULL;
 static uint32_t s_learn_deadline_tick = 0;
 static uint32_t s_learn_arm_tick = 0;
 static volatile uint32_t s_mute_until_tick = 0;
+static volatile uint16_t s_dump_frames = 0;
 static uint32_t s_slot_clear_tick[EARSHOT_MAX_SLOTS] = {0};
 static uint32_t s_doorbell_clear_tick = 0;
 static uint32_t s_bark_clear_tick = 0;
@@ -199,6 +200,28 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     out->zcr = (float)zero_crossings / (float)n;
 }
 
+static void dump_pcm_frame_b64(const int16_t *pcm, size_t samples)
+{
+    static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static char line[720];
+    const uint8_t *in = (const uint8_t *)pcm;
+    size_t len = samples * sizeof(int16_t);
+    size_t o = 0;
+    line[o++] = 'P'; line[o++] = 'C'; line[o++] = 'M'; line[o++] = ':';
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t v = ((uint32_t)in[i]) << 16;
+        if (i + 1 < len) v |= ((uint32_t)in[i + 1]) << 8;
+        if (i + 2 < len) v |= (uint32_t)in[i + 2];
+        line[o++] = tbl[(v >> 18) & 0x3F];
+        line[o++] = tbl[(v >> 12) & 0x3F];
+        line[o++] = (i + 1 < len) ? tbl[(v >> 6) & 0x3F] : '=';
+        line[o++] = (i + 2 < len) ? tbl[v & 0x3F] : '=';
+    }
+    line[o++] = '\n';
+    line[o] = '\0';
+    fwrite(line, 1, o, stdout);
+}
+
 static uint16_t median_u16(const uint16_t *src, uint8_t cnt)
 {
     if (cnt == 0) return 0;
@@ -343,6 +366,15 @@ static void dsp_task(void *arg)
 
         for (int i = 0; i < FRAME_SAMPLES; i++) {
             pcm_buf[i] = (int16_t)(raw_buf[i] >> 16);
+        }
+
+        if (s_dump_frames > 0) {
+            dump_pcm_frame_b64(pcm_buf, FRAME_SAMPLES);
+            s_dump_frames--;
+            if (s_dump_frames == 0) {
+                printf("PCM:END\n");
+                fflush(stdout);
+            }
         }
 
         frame_features_t f = {0};
@@ -813,6 +845,11 @@ void audio_dsp_mute_ms(uint32_t ms)
     if ((int32_t)(until - s_mute_until_tick) > 0) {
         s_mute_until_tick = until;
     }
+}
+
+void audio_dsp_dump_pcm(uint16_t frames)
+{
+    s_dump_frames = frames;
 }
 
 void audio_dsp_simulate_event(const char *kind, int slot_idx)

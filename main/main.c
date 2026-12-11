@@ -126,6 +126,23 @@ static void on_button_long(void)
     }
 }
 
+static void serial_cmd_task(void *arg)
+{
+    while (1) {
+        int c = getchar();
+        if (c == 'R') {
+            status_led_set_rgb(0, 0, 90);
+            printf("PCM:BEGIN\n");
+            fflush(stdout);
+            audio_dsp_dump_pcm(375); /* 6.0s @ 16 kHz */
+            vTaskDelay(pdMS_TO_TICKS(6200));
+            status_led_set_rgb(0, 0, 0);
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+}
+
 void app_main(void)
 {
     esp_err_t ret = nvs_flash_init();
@@ -139,6 +156,7 @@ void app_main(void)
                                     on_button_short, on_button_long));
     audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD,
                    on_alarm, on_slot_trigger, on_learn_result, on_acoustic_event);
+    xTaskCreate(serial_cmd_task, "ser_cmd", 2048, NULL, 2, NULL);
 
     s_radio_mode = radio_mode_get();
     ESP_LOGI(TAG, "EarShot booting in %s mode", radio_mode_to_str(s_radio_mode));
