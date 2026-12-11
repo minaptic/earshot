@@ -177,15 +177,16 @@ static void analyze_frame(const int16_t *pcm, size_t n, frame_features_t *out)
     }
     double avg_bin_power = sum_bin_power / (double)(88 - 7 + 1);
 
-    /* Parabolic peak interpolation across [b-1, b, b+1] -> ~3 Hz pitch accuracy */
+    /* Log-magnitude parabolic interpolation (exact for Hann-windowed sinusoids) */
     float interp_bin = (float)best_bin;
     if (best_bin > 7 && best_bin < 88) {
-        float mL = sqrtf(s_fft_re[best_bin - 1] * s_fft_re[best_bin - 1] + s_fft_im[best_bin - 1] * s_fft_im[best_bin - 1]);
-        float mC = sqrtf((float)best_power);
-        float mR = sqrtf(s_fft_re[best_bin + 1] * s_fft_re[best_bin + 1] + s_fft_im[best_bin + 1] * s_fft_im[best_bin + 1]);
-        float denom = (mL - 2.0f * mC + mR);
+        float pL = s_fft_re[best_bin - 1] * s_fft_re[best_bin - 1] + s_fft_im[best_bin - 1] * s_fft_im[best_bin - 1] + 1e-12f;
+        float pC = (float)best_power + 1e-12f;
+        float pR = s_fft_re[best_bin + 1] * s_fft_re[best_bin + 1] + s_fft_im[best_bin + 1] * s_fft_im[best_bin + 1] + 1e-12f;
+        float lL = logf(pL), lC = logf(pC), lR = logf(pR);
+        float denom = (lL - 2.0f * lC + lR);
         if (fabsf(denom) > 1e-6f) {
-            float delta = 0.5f * (mL - mR) / denom;
+            float delta = 0.5f * (lL - lR) / denom;
             if (delta > -0.5f && delta < 0.5f) interp_bin += delta;
         }
     }
