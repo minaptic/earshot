@@ -27,14 +27,16 @@ PRJ = "earshot-rev1"
 PILOTLIGHT_LED_FP = "/home/dholigan/git/smart-nightlight/hardware/layout/Local.pretty/LED_SKC6812RGBW_5050_BottomPad.kicad_mod"
 shutil.copy2(PILOTLIGHT_LED_FP, os.path.join(LOCAL_PRETTY, "LED_SKC6812RGBW_5050_BottomPad.kicad_mod"))
 
-# Exact EasyEDA C94599 (Jiangsu Huaneng MLT-8530, BUZ-SMD_4P-L8.5-W8.5-P8.50-BR) footprint:
-# PAD 1 (+): (-3.6, +3.6), PAD 2 (-): (+3.6, +3.6), PAD 3 (mech): (+3.6, -3.6), PAD 4 (mech): (-3.6, -3.6), 2.4x2.4 mm
+# Jiangsu Huaneng MLT-8530 datasheet p.4 "Soldering pattern" (KiCad Y-down):
+# 4x 2.3x2.3 mm pads, 4.8 mm gap (7.1 mm center-to-center):
+#   PAD 1 (+): (-3.55, -3.55), PAD 2 (-): (-3.55, +3.55),
+#   PAD 3 (dummy): (+3.55, +3.55), PAD 4 (dummy): (+3.55, -3.55); sound port faces right (+X).
 MLT_8530_FP = """(footprint "Buzzer_MLT-8530_8.5x8.5mm"
 \t(version 20241229)
 \t(generator "earshot-rev1-pcb")
 \t(generator_version "9.0")
 \t(layer "F.Cu")
-\t(descr "Jiangsu Huaneng MLT-8530 SMD magnetic buzzer 8.5x8.5mm, EasyEDA C94599 BUZ-SMD_4P-L8.5-W8.5-P8.50-BR")
+\t(descr "Jiangsu Huaneng MLT-8530 SMD magnetic buzzer 8.5x8.5mm, datasheet p.4 (7.1mm pitch, 2.3mm pads, port right)")
 \t(tags "MLT-8530 C94599 buzzer")
 \t(property "Reference" "REF**" (at 0 -5.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
 \t(property "Value" "MLT-8530" (at 0 5.6 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
@@ -43,14 +45,17 @@ MLT_8530_FP = """(footprint "Buzzer_MLT-8530_8.5x8.5mm"
 \t(fp_line (start 4.25 -2.0) (end 4.25 2.0) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
 \t(fp_line (start -2.0 -4.25) (end 2.0 -4.25) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
 \t(fp_line (start -2.0 4.25) (end 2.0 4.25) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
-\t(fp_text user "+" (at -5.2 3.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+\t(fp_text user "+" (at -5.1 -3.55 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+\t(fp_line (start 2.6 0.0) (end 4.0 0.0) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))
+\t(fp_line (start 3.4 -0.6) (end 4.0 0.0) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))
+\t(fp_line (start 3.4 0.6) (end 4.0 0.0) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))
 \t(fp_rect (start -4.25 -4.25) (end 4.25 4.25) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
 \t(fp_circle (center 0 0) (end 1.0 0) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
 \t(fp_rect (start -5.0 -5.0) (end 5.0 5.0) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
-\t(pad "1" smd rect (at -3.6 3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
-\t(pad "2" smd rect (at 3.6 3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
-\t(pad "3" smd rect (at 3.6 -3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
-\t(pad "4" smd rect (at -3.6 -3.6) (size 2.4 2.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "1" smd rect (at -3.55 -3.55) (size 2.3 2.3) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "2" smd rect (at -3.55 3.55) (size 2.3 2.3) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "3" smd rect (at 3.55 3.55) (size 2.3 2.3) (layers "F.Cu" "F.Mask" "F.Paste"))
+\t(pad "4" smd rect (at 3.55 -3.55) (size 2.3 2.3) (layers "F.Cu" "F.Mask" "F.Paste"))
 )
 """
 with open(os.path.join(LOCAL_PRETTY, "Buzzer_MLT-8530_8.5x8.5mm.kicad_mod"), "w", encoding="utf-8") as _f:
@@ -419,6 +424,11 @@ def build_pcb():
     tracks.append((3.2625, 41.20, 2.00, 41.20, 0.16, "F.Cu", gnd_code))
     mark_track(3.2625, 41.20, 2.00, 41.20, gnd_code, 0, 0.16)
     add_via(2.00, 41.20, gnd_code)
+    tracks.append((16.40, 21.425, 16.40, 18.60, 0.16, "F.Cu", gnd_code))
+    tracks.append((16.40, 18.60, 14.80, 18.60, 0.16, "F.Cu", gnd_code))
+    mark_track(16.40, 21.425, 16.40, 18.60, gnd_code, 0, 0.16)
+    mark_track(16.40, 18.60, 14.80, 18.60, gnd_code, 0, 0.16)
+    add_via(14.80, 18.60, gnd_code)
     tracks.append((4.175, 32.00, 4.00, 33.575, 0.20, "F.Cu", gnd_code))
     tracks.append((4.00, 33.575, 2.40, 33.60, 0.20, "F.Cu", gnd_code))
     mark_track(4.175, 32.00, 4.00, 33.575, gnd_code, 0, 0.20)
@@ -722,7 +732,7 @@ def build_pcb():
     for ref, pnum, wx, wy, sx, sy, is_th, ncode, nname in all_pads:
         if ncode != gnd_code or is_th or wy < 6.8:
             continue
-        if ref in ("U1", "J1") or (ref, pnum) in (("MK1", "2"), ("MK1", "3"), ("U4", "3"), ("U3", "2"), ("Q1", "2"), ("C8", "2"), ("C4", "2"), ("C1", "2"), ("R8", "2")):
+        if ref in ("U1", "J1") or (ref, pnum) in (("MK1", "2"), ("MK1", "3"), ("U4", "3"), ("U3", "2"), ("Q1", "2"), ("C8", "2"), ("C4", "2"), ("C1", "2"), ("R8", "2"), ("C7", "2")):
             continue  # Already connected with dedicated GND vias/PTH in step 1!
         gx0, gy0 = to_g(wx, wy)
         placed = False

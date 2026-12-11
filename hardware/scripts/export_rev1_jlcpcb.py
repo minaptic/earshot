@@ -43,7 +43,7 @@ LCSC_MAP = {
 }
 
 # PilotLight-verified JLCPCB CPL rotation offsets (always confirm polarized parts in JLCPCB 2D/3D preview!)
-# Note: Buzzer_MLT-8530_8.5x8.5mm matches EasyEDA C94599 (BUZ-SMD_4P-L8.5-W8.5-P8.50-BR) at 0 deg.
+# Note: Buzzer_MLT-8530_8.5x8.5mm matches Huaneng MLT-8530 datasheet p.4 (pads 1/2 left, sound port right) at 0 deg.
 ROT_FIX = {
     "SOT-23": 180,
     "SOT-23-5": -90,
