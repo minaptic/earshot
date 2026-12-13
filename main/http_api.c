@@ -6,6 +6,8 @@
 #include "esp_app_desc.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
 #include "esp_system.h"
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +71,9 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddStringToObject(root, "fw_version", app ? app->version : "0.1.0");
     cJSON_AddStringToObject(root, "radio_mode", radio_mode_to_str(radio_mode_get()));
     cJSON_AddBoolToObject(root, "wifi_connected", ws.sta_connected);
+    cJSON_AddBoolToObject(root, "ap_active", ws.ap_active);
     cJSON_AddStringToObject(root, "ssid", ws.ssid);
+    cJSON_AddStringToObject(root, "ap_ssid", ws.ap_ssid);
     cJSON_AddStringToObject(root, "ip", ws.ip);
     cJSON_AddStringToObject(root, "mdns", ws.mdns_host);
 
@@ -199,28 +203,101 @@ static esp_err_t handle_post_simulate(httpd_req_t *req)
     return send_json(req, res);
 }
 
-static esp_err_t handle_post_radio(httpd_req_t *req)
+static esp_err_t handle_post_wifi(httpd_req_t *req)
 {
     cJSON *body = read_json_body(req);
     if (!body) return ESP_FAIL;
-    cJSON *j_mode = cJSON_GetObjectItem(body, "mode");
-    if (cJSON_IsString(j_mode)) {
-        radio_mode_t m = (strcmp(j_mode->valuestring, "wifi") == 0) ? RADIO_MODE_WIFI : RADIO_MODE_ZIGBEE;
-        radio_mode_set(m);
+
+    cJSON *ssid = cJSON_GetObjectItem(body, "ssid");
+    cJSON *pass = cJSON_GetObjectItem(body, "password");
+    if (!cJSON_IsString(ssid) || ssid->valuestring[0] == '\0') {
+        cJSON_Delete(body);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing ssid");
+        return ESP_FAIL;
     }
+
+    esp_err_t err = wifi_node_save_credentials(
+        ssid->valuestring, cJSON_IsString(pass) ? pass->valuestring : "");
     cJSON_Delete(body);
+
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to save Wi-Fi");
+        return ESP_FAIL;
+    }
+
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
+    cJSON_AddStringToObject(res, "message", "Credentials saved, rebooting...");
+    send_json(req, res);
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
+}
+
+static esp_err_t handle_post_mode(httpd_req_t *req)
+{
+    cJSON *body = read_json_body(req);
+    if (!body) return ESP_FAIL;
+
+    cJSON *m = cJSON_GetObjectItem(body, "radio_mode");
+    if (!m) m = cJSON_GetObjectItem(body, "mode");
+    radio_mode_t target = RADIO_MODE_WIFI;
+    if (cJSON_IsString(m)) {
+        if (strcmp(m->valuestring, "zigbee") == 0) {
+            target = RADIO_MODE_ZIGBEE;
+        } else if (strcmp(m->valuestring, "wifi") == 0) {
+            target = RADIO_MODE_WIFI;
+        } else {
+            cJSON_Delete(body);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "radio_mode must be 'zigbee' or 'wifi'");
+            return ESP_FAIL;
+        }
+    } else if (cJSON_IsNumber(m) && (m->valueint == 0 || m->valueint == 1)) {
+        target = (radio_mode_t)m->valueint;
+    } else {
+        cJSON_Delete(body);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing radio_mode");
+        return ESP_FAIL;
+    }
+    cJSON_Delete(body);
+
+    radio_mode_set(target);
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "ok", true);
+    cJSON_AddStringToObject(res, "radio_mode", radio_mode_to_str(target));
     cJSON_AddBoolToObject(res, "rebooting", true);
     esp_err_t err = send_json(req, res);
-    vTaskDelay(pdMS_TO_TICKS(300));
+    vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
     return err;
+}
+
+static esp_err_t handle_post_recovery(httpd_req_t *req)
+{
+    const esp_partition_t *factory = esp_partition_find_first(
+        ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, NULL);
+    if (!factory) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Factory partition not found");
+        return ESP_FAIL;
+    }
+    esp_err_t err = esp_ota_set_boot_partition(factory);
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to set boot partition");
+        return ESP_FAIL;
+    }
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "ok", true);
+    cJSON_AddStringToObject(res, "message", "Rebooting into factory recovery loader...");
+    send_json(req, res);
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
 }
 
 esp_err_t http_api_init(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.stack_size = 6144;
     cfg.max_uri_handlers = 12;
     httpd_handle_t srv = NULL;
     ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
@@ -232,7 +309,10 @@ esp_err_t http_api_init(void)
         { .uri = "/api/clear_alarms", .method = HTTP_POST, .handler = handle_post_clear_alarms },
         { .uri = "/api/config",       .method = HTTP_POST, .handler = handle_post_config },
         { .uri = "/api/simulate",     .method = HTTP_POST, .handler = handle_post_simulate },
-        { .uri = "/api/radio",        .method = HTTP_POST, .handler = handle_post_radio },
+        { .uri = "/api/wifi",         .method = HTTP_POST, .handler = handle_post_wifi },
+        { .uri = "/api/mode",         .method = HTTP_POST, .handler = handle_post_mode },
+        { .uri = "/api/radio",        .method = HTTP_POST, .handler = handle_post_mode },
+        { .uri = "/api/recovery",     .method = HTTP_POST, .handler = handle_post_recovery },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(srv, &uris[i]);
