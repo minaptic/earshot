@@ -4,7 +4,7 @@ Local, privacy-first acoustic beep & alarm bridge for dumb appliances and UL-lis
 
 Built on the **ESP32-C6** (Rev 1.0 custom PCBA with bare `ESP32-C6-MINI-1-N4`, plus breadboard prototype support on Seeed Studio XIAO ESP32-C6) with dual-mode connectivity:
 - **Zigbee 3.0** (`EarShot-C6` — SmartThings Edge / Zigbee2MQTT / Home Assistant)
-- **Wi-Fi / Matter-ready HTTP + BLE** (standalone local REST + mDNS + [Minaptic companion app](https://github.com/dholigan/minaptic-app))
+- **Wi-Fi / Matter-ready HTTP + BLE** (standalone local REST + mDNS + [Minaptic companion app](https://github.com/minaptic/minaptic-app))
 
 ## Key Capabilities
 - **100% Local Audio DSP:** Samples an I2S MEMS microphone (`ICS-43434` on Rev 1 / `INMP441` on breadboard) at 16 kHz and runs parabolic-FFT spectral peak + multi-note melody/cadence matching in RAM. Zero audio is recorded or transmitted.
