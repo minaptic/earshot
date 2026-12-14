@@ -44,6 +44,9 @@ The Rev 1.0 custom PCBA uses the exact same GPIO assignments as the XIAO breadbo
 ```bash
 source ~/git/esp-idf/export.sh
 idf.py set-target esp32c6
-idf.py build
-idf.py -p /dev/ttyACM1 flash monitor
+idf.py build && (cd recovery && idf.py build)
+./flash_all.sh /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_<MAC>-if00
+idf.py -p <same port> monitor
 ```
+
+Flash layout follows PilotLight: a small recovery loader in `factory` (896 KB; `EarShot-Recovery-XXXX` open AP, upload page at http://192.168.4.1/) and the main app in `ota_0` (3 MB). Don't use `idf.py flash`: it writes the main app over the recovery loader. A main image that doesn't stay up for 30 s after an update rolls back to recovery; `POST /api/recovery` or holding the button 3 s in recovery switches between them.

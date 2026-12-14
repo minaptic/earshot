@@ -1,3 +1,4 @@
+#include "esp_ota_ops.h"
 #include <stdio.h>
 #include "esp_log.h"
 #include "nvs_flash.h"
@@ -213,6 +214,23 @@ static void serial_cmd_task(void *arg)
     }
 }
 
+/* Rollback: an image that hasn't run cleanly for this long gets no "valid" mark, so the bootloader
+ * falls back to the factory recovery loader on its next reset. Kept well past init on purpose:
+ * Zigbee faults (stale zb_storage) fire after app_main has returned. */
+#define APP_VALID_AFTER_MS 30000
+
+static void mark_valid_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(APP_VALID_AFTER_MS));
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+        state == ESP_OTA_IMG_PENDING_VERIFY) {
+        ESP_LOGI(TAG, "Up %d s: marking this image valid", APP_VALID_AFTER_MS / 1000);
+        esp_ota_mark_app_valid_cancel_rollback();
+    }
+    vTaskDelete(NULL);
+}
+
 void app_main(void)
 {
     esp_err_t ret = nvs_flash_init();
@@ -226,6 +244,7 @@ void app_main(void)
                                     on_button_short, on_button_med, on_button_long));
     audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD, on_detect, on_learn_result);
     xTaskCreate(serial_cmd_task, "ser_cmd", 4096, NULL, 2, NULL);
+    xTaskCreate(mark_valid_task, "app_valid", 3072, NULL, 1, NULL);
 
     s_radio_mode = radio_mode_get();
     ESP_LOGI(TAG, "EarShot booting in %s mode", radio_mode_to_str(s_radio_mode));
