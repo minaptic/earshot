@@ -6,3 +6,6 @@ sdkconfig.old
 managed_components/
 **/__pycache__/
 tests/dsp_harness
+test-audio/library/
+test-audio/captures/
+test-audio/real/

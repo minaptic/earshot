@@ -46,3 +46,27 @@ These should trigger **zero** detections:
 * **Bark Confusers:**
   * Loud human cough / sneeze
   * Kids yelling / laughing
+
+---
+
+## Synthetic Library (`test-audio/library/`, generated, gitignored)
+
+```bash
+python3 tests/gen_audio_library.py        # ~300 deterministic 16 kHz WAVs + manifest.json
+python3 tests/run_library_suite.py        # scorecard: detection vs SNR, false triggers, core gate
+```
+
+Each clip has an `expect` pattern (or none, for confusers) and a `gate` (`core` fails the run, `sweep` is informational). The WAVs are at speaker level so they can be played from the NUC. The suite rescales them to a realistic mic level (`--level-dbfs`, default -34) and adds mic self-noise, because the engine gates on absolute RMS.
+
+## Real Recordings and the Glass/Bark Models (`test-audio/real/`, fetched, gitignored)
+
+```bash
+python3 tests/fetch_freesound.py          # 1177 CC0 clips (needs FREESOUND_API_KEY or FREESOUND_CLIENT_SECRET)
+python3 tests/fetch_real_audio.py         # 880 ESC-50 clips, CC BY-NC 3.0: evaluation only, never shipped
+python3 tests/train_event_models.py --sources freesound --eval-sources esc50 --max-fp 0.02
+python3 tests/run_library_suite.py --lib test-audio/real/esc50 --level-dbfs -30
+```
+
+The shipped models train on CC0 audio only. ESC-50 stays unseen, so its scores are a true held-out check.
+
+Glass break and dog bark are boosted decision trees over per-event features computed by the C engine (`dsp_harness --dump-events`), so training and firmware share one feature implementation. `run_audio_suite.py` gates on ESC-50 when it has been fetched and skips that check otherwise.
