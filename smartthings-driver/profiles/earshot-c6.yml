@@ -2,44 +2,33 @@ name: earshot-c6
 components:
   - id: main
     capabilities:
-      - id: smokeDetector
-        version: 1
-      - id: carbonMonoxideDetector
+      - id: soundSensor
         version: 1
     categories:
-      - name: SmokeDetector
-  - id: slot1
-    label: Appliance 1
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: slot2
-    label: Appliance 2
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: slot3
-    label: Appliance 3
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: slot4
-    label: Appliance 4
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: doorbell
-    label: Doorbell Chime
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: water
-    label: Running Water
-    capabilities:
-      - id: occupancySensor
-        version: 1
-  - id: bark
-    label: Dog Bark
-    capabilities:
-      - id: occupancySensor
-        version: 1
+      - name: SoundSensor
+preferences:
+  - name: activePattern
+    title: Listening Pattern
+    description: Select the single sound pattern EarShot listens for
+    required: true
+    preferenceType: enumeration
+    definition:
+      options:
+        smoke: Smoke Alarm (UL 217 T3)
+        co: CO Alarm (UL 2034 T4)
+        doorbell: Doorbell Chime
+        lg_chime: LG Appliance Chime
+        samsung_chime: Samsung Appliance Chime
+        glass_break: Glass Break
+        dog_bark: Dog Bark
+        custom: Custom Learned Pattern
+      default: smoke
+  - name: sensitivity
+    title: Mic Sensitivity
+    description: Detection sensitivity (1 = low, 10 = high)
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 1
+      maximum: 10
+      default: 6

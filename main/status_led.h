@@ -28,3 +28,10 @@ void status_led_blink_count(earshot_led_state_t state, uint8_t count);
 void status_led_chime(uint32_t freq_hz, uint32_t duration_ms);
 void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
                            const uint16_t *gap_ms, uint8_t count);
+
+/* Non-tonal previews: the piezo fakes noise by hopping random frequencies every ~1 ms */
+typedef enum {
+    BUZZER_FX_BARK,   /* 3 rough bursts, falling 400-1500 Hz band */
+    BUZZER_FX_GLASS,  /* high click, fading 2.5-6 kHz shatter, then tinkles */
+} buzzer_fx_t;
+void status_led_play_fx(buzzer_fx_t fx);

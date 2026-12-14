@@ -4,6 +4,8 @@
 #include "driver/rmt_tx.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_random.h"
+#include "rom/ets_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -23,6 +25,7 @@ static QueueHandle_t s_btn_q = NULL;
 static QueueHandle_t s_melody_q = NULL;
 
 typedef struct {
+    int8_t   fx;      /* -1: play notes; otherwise a buzzer_fx_t */
     uint8_t  count;
     uint16_t hz[12];
     uint16_t dur_ms[12];
@@ -86,6 +89,7 @@ void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
 {
     if (!s_melody_q || count == 0) return;
     melody_req_t req = {0};
+    req.fx = -1;
     req.count = (count > 12) ? 12 : count;
     for (uint8_t i = 0; i < req.count; i++) {
         req.hz[i] = hz[i];
@@ -95,12 +99,62 @@ void status_led_play_notes(const uint16_t *hz, const uint16_t *dur_ms,
     xQueueOverwrite(s_melody_q, &req);
 }
 
+void status_led_play_fx(buzzer_fx_t fx)
+{
+    if (!s_melody_q) return;
+    melody_req_t req = {0};
+    req.fx = (int8_t)fx;
+    xQueueOverwrite(s_melody_q, &req);
+}
+
+/* Random frequency hops in a band that slides from [lo0,hi0] to [lo1,hi1] while the PWM duty
+ * (loudness) slides from duty0 to duty1. Busy-waits: the 10 ms RTOS tick is too coarse. */
+static void buzz_hop(uint32_t lo0, uint32_t hi0, uint32_t lo1, uint32_t hi1,
+                     uint32_t ms, uint32_t hop_us, uint32_t duty0, uint32_t duty1)
+{
+    if (s_buzzer_gpio < 0) return;
+    uint32_t steps = ms * 1000 / hop_us;
+    for (uint32_t i = 0; i < steps; i++) {
+        uint32_t lo = lo0 + (int32_t)(lo1 - lo0) * (int32_t)i / (int32_t)steps;
+        uint32_t hi = hi0 + (int32_t)(hi1 - hi0) * (int32_t)i / (int32_t)steps;
+        uint32_t duty = duty0 + (int32_t)(duty1 - duty0) * (int32_t)i / (int32_t)steps;
+        ledc_set_freq(BUZZER_LEDC_MODE, BUZZER_LEDC_TIMER, lo + esp_random() % (hi - lo + 1));
+        ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, duty);
+        ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
+        esp_rom_delay_us(hop_us);
+    }
+    ledc_set_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN, 0);
+    ledc_update_duty(BUZZER_LEDC_MODE, BUZZER_LEDC_CHAN);
+}
+
+static void play_fx(buzzer_fx_t fx)
+{
+    if (fx == BUZZER_FX_BARK) {
+        for (int b = 0; b < 3; b++) {
+            buzz_hop(700, 1500, 400, 800, 160, 1500, 320, 140);
+            vTaskDelay(pdMS_TO_TICKS(300));
+        }
+    } else if (fx == BUZZER_FX_GLASS) {
+        buzz_hop(4500, 4500, 4500, 4500, 15, 1000, 512, 512);    /* impact click */
+        buzz_hop(2500, 6000, 2500, 6000, 300, 700, 320, 20);     /* shatter, fading */
+        for (int t = 0; t < 4; t++) {                            /* falling shards */
+            vTaskDelay(pdMS_TO_TICKS(50));
+            uint32_t f = 3000 + esp_random() % 2000;
+            buzz_hop(f, f, f, f, 40, 1000, 140, 60);
+        }
+    }
+}
+
 static void melody_task(void *arg)
 {
     melody_req_t req;
     while (1) {
         if (xQueueReceive(s_melody_q, &req, portMAX_DELAY)) {
             vTaskDelay(pdMS_TO_TICKS(150));
+            if (req.fx >= 0) {
+                play_fx((buzzer_fx_t)req.fx);
+                continue;
+            }
             for (uint8_t i = 0; i < req.count; i++) {
                 if (i > 0 && req.gap_ms[i] > 0) {
                     vTaskDelay(pdMS_TO_TICKS(req.gap_ms[i]));

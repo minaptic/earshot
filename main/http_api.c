@@ -58,6 +58,19 @@ static cJSON *read_json_body(httpd_req_t *req)
     return root;
 }
 
+static bool parse_pattern_json(cJSON *item, earshot_pattern_t *out)
+{
+    if (!item || !out) return false;
+    if (cJSON_IsString(item)) {
+        return dsp_pattern_from_key(item->valuestring, out);
+    }
+    if (cJSON_IsNumber(item) && item->valueint >= 0 && item->valueint < EARSHOT_PAT_COUNT) {
+        *out = (earshot_pattern_t)item->valueint;
+        return true;
+    }
+    return false;
+}
+
 static esp_err_t handle_get_status(httpd_req_t *req)
 {
     audio_dsp_state_t st = {0};
@@ -65,10 +78,11 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     wifi_node_status_t ws = {0};
     wifi_node_get_status(&ws);
     const esp_app_desc_t *app = esp_app_get_description();
+    const earshot_pattern_info_t *active = dsp_pattern_info(st.active_pattern);
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "device_type", "earshot");
-    cJSON_AddStringToObject(root, "fw_version", app ? app->version : "0.1.0");
+    cJSON_AddStringToObject(root, "fw_version", app ? app->version : "0.2.0");
     cJSON_AddStringToObject(root, "radio_mode", radio_mode_to_str(radio_mode_get()));
     cJSON_AddBoolToObject(root, "wifi_connected", ws.sta_connected);
     cJSON_AddBoolToObject(root, "ap_active", ws.ap_active);
@@ -78,46 +92,74 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddStringToObject(root, "mdns", ws.mdns_host);
 
     cJSON_AddBoolToObject(root, "mic_ready", st.mic_ready);
-    cJSON_AddBoolToObject(root, "smoke_alarm", st.smoke_alarm);
-    cJSON_AddBoolToObject(root, "co_alarm", st.co_alarm);
-    cJSON_AddBoolToObject(root, "glass_break", st.glass_break);
-    cJSON_AddBoolToObject(root, "doorbell", st.doorbell);
-    cJSON_AddBoolToObject(root, "water_running", st.water_running);
-    cJSON_AddBoolToObject(root, "bark_alert", st.bark_alert);
-    cJSON_AddNumberToObject(root, "doorbell_count", st.doorbell_count);
-    cJSON_AddNumberToObject(root, "bark_count", st.bark_count);
+    cJSON_AddStringToObject(root, "active_pattern", active->key);
+    cJSON_AddNumberToObject(root, "active_pattern_id", (int)st.active_pattern);
+    cJSON_AddStringToObject(root, "active_pattern_label", active->label);
+    cJSON_AddBoolToObject(root, "triggered", st.triggered);
+    cJSON_AddNumberToObject(root, "trigger_count", st.trigger_count);
     cJSON_AddBoolToObject(root, "learning", st.learning);
-    cJSON_AddNumberToObject(root, "learning_slot", st.learning_slot);
     cJSON_AddNumberToObject(root, "last_freq_hz", st.last_freq_hz);
     cJSON_AddNumberToObject(root, "last_snr_db", st.last_snr_db);
     cJSON_AddNumberToObject(root, "noise_floor_dbfs", st.noise_floor_dbfs);
     cJSON_AddNumberToObject(root, "sensitivity", st.sensitivity);
 
-    cJSON *slots = cJSON_CreateArray();
-    for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
-        cJSON *s = cJSON_CreateObject();
-        cJSON_AddNumberToObject(s, "slot", i);
-        cJSON_AddBoolToObject(s, "enabled", st.slots[i].enabled);
-        cJSON_AddStringToObject(s, "name", st.slots[i].name);
-        cJSON_AddNumberToObject(s, "target_hz", st.slots[i].target_hz);
-        cJSON_AddNumberToObject(s, "min_pulse_ms", st.slots[i].min_pulse_ms);
-        cJSON_AddNumberToObject(s, "note_count", st.slots[i].note_count);
-        cJSON *notes = cJSON_CreateArray();
-        uint8_t nc = st.slots[i].note_count <= EARSHOT_MAX_NOTES ? st.slots[i].note_count : EARSHOT_MAX_NOTES;
-        for (uint8_t n = 0; n < nc; n++) {
-            cJSON *no = cJSON_CreateObject();
-            cJSON_AddNumberToObject(no, "hz", st.slots[i].note_hz[n]);
-            cJSON_AddNumberToObject(no, "dur_ms", st.slots[i].note_dur_ms[n]);
-            cJSON_AddNumberToObject(no, "gap_ms", st.slots[i].note_gap_ms[n]);
-            cJSON_AddItemToArray(notes, no);
-        }
-        cJSON_AddItemToObject(s, "notes", notes);
-        cJSON_AddNumberToObject(s, "trigger_count", st.slots[i].trigger_count);
-        cJSON_AddBoolToObject(s, "active", st.slots[i].active);
-        cJSON_AddItemToArray(slots, s);
+    cJSON *custom = cJSON_CreateObject();
+    cJSON_AddBoolToObject(custom, "configured", st.custom.configured);
+    cJSON_AddStringToObject(custom, "name", st.custom.name);
+    cJSON_AddNumberToObject(custom, "target_hz", st.custom.target_hz);
+    cJSON_AddNumberToObject(custom, "min_pulse_ms", st.custom.min_pulse_ms);
+    cJSON_AddNumberToObject(custom, "note_count", st.custom.note_count);
+    cJSON *notes = cJSON_CreateArray();
+    uint8_t nc = st.custom.note_count <= EARSHOT_MAX_NOTES ? st.custom.note_count : EARSHOT_MAX_NOTES;
+    for (uint8_t n = 0; n < nc; n++) {
+        cJSON *no = cJSON_CreateObject();
+        cJSON_AddNumberToObject(no, "hz", st.custom.note_hz[n]);
+        cJSON_AddNumberToObject(no, "dur_ms", st.custom.note_dur_ms[n]);
+        cJSON_AddNumberToObject(no, "gap_ms", st.custom.note_gap_ms[n]);
+        cJSON_AddItemToArray(notes, no);
     }
-    cJSON_AddItemToObject(root, "slots", slots);
+    cJSON_AddItemToObject(custom, "notes", notes);
+    cJSON_AddItemToObject(root, "custom", custom);
+
+    cJSON *patterns = cJSON_CreateArray();
+    for (int i = 0; i < EARSHOT_PAT_COUNT; i++) {
+        const earshot_pattern_info_t *p = dsp_pattern_info((earshot_pattern_t)i);
+        cJSON *po = cJSON_CreateObject();
+        cJSON_AddNumberToObject(po, "id", i);
+        cJSON_AddStringToObject(po, "key", p->key);
+        cJSON_AddStringToObject(po, "label",
+                                (i == EARSHOT_PAT_CUSTOM && st.custom.name[0]) ? st.custom.name : p->label);
+        cJSON_AddBoolToObject(po, "is_alarm", p->is_alarm);
+        cJSON_AddBoolToObject(po, "is_tonal", p->is_tonal);
+        cJSON_AddBoolToObject(po, "available", (i != EARSHOT_PAT_CUSTOM) || st.custom.configured);
+        cJSON_AddItemToArray(patterns, po);
+    }
+    cJSON_AddItemToObject(root, "patterns", patterns);
+
     return send_json(req, root);
+}
+
+static esp_err_t handle_post_pattern(httpd_req_t *req)
+{
+    cJSON *body = read_json_body(req);
+    if (!body) return ESP_FAIL;
+
+    cJSON *j_pat = cJSON_GetObjectItem(body, "pattern");
+    earshot_pattern_t pat = EARSHOT_PAT_SMOKE;
+    if (!parse_pattern_json(j_pat, &pat)) {
+        cJSON_Delete(body);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid or missing pattern");
+        return ESP_FAIL;
+    }
+    cJSON_Delete(body);
+
+    audio_dsp_set_pattern(pat);
+    const earshot_pattern_info_t *info = dsp_pattern_info(pat);
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "ok", true);
+    cJSON_AddStringToObject(res, "active_pattern", info->key);
+    cJSON_AddNumberToObject(res, "active_pattern_id", (int)pat);
+    return send_json(req, res);
 }
 
 static esp_err_t handle_post_learn(httpd_req_t *req)
@@ -128,11 +170,9 @@ static esp_err_t handle_post_learn(httpd_req_t *req)
     if (cJSON_IsBool(j_cancel) && cJSON_IsTrue(j_cancel)) {
         audio_dsp_cancel_learn();
     } else {
-        cJSON *j_slot = cJSON_GetObjectItem(body, "slot");
         cJSON *j_name = cJSON_GetObjectItem(body, "name");
-        int slot = cJSON_IsNumber(j_slot) ? j_slot->valueint : 0;
         const char *name = cJSON_IsString(j_name) ? j_name->valuestring : NULL;
-        audio_dsp_start_learn(slot, name);
+        audio_dsp_start_learn(name);
     }
     cJSON_Delete(body);
     cJSON *res = cJSON_CreateObject();
@@ -140,22 +180,18 @@ static esp_err_t handle_post_learn(httpd_req_t *req)
     return send_json(req, res);
 }
 
-static esp_err_t handle_post_slots(httpd_req_t *req)
+static esp_err_t handle_post_custom(httpd_req_t *req)
 {
     cJSON *body = read_json_body(req);
     if (!body) return ESP_FAIL;
-    int slot = cJSON_IsNumber(cJSON_GetObjectItem(body, "slot")) ? cJSON_GetObjectItem(body, "slot")->valueint : 0;
     cJSON *j_del = cJSON_GetObjectItem(body, "delete");
     if (cJSON_IsBool(j_del) && cJSON_IsTrue(j_del)) {
-        audio_dsp_delete_slot(slot);
+        audio_dsp_clear_custom();
     } else {
-        cJSON *j_en = cJSON_GetObjectItem(body, "enabled");
         cJSON *j_name = cJSON_GetObjectItem(body, "name");
-        cJSON *j_hz = cJSON_GetObjectItem(body, "target_hz");
-        cJSON *j_ms = cJSON_GetObjectItem(body, "min_pulse_ms");
-        audio_dsp_configure_slot(
-            slot,
-            cJSON_IsBool(j_en) ? cJSON_IsTrue(j_en) : true,
+        cJSON *j_hz   = cJSON_GetObjectItem(body, "target_hz");
+        cJSON *j_ms   = cJSON_GetObjectItem(body, "min_pulse_ms");
+        audio_dsp_configure_custom(
             cJSON_IsString(j_name) ? j_name->valuestring : NULL,
             cJSON_IsNumber(j_hz) ? (uint16_t)j_hz->valueint : 0,
             cJSON_IsNumber(j_ms) ? (uint16_t)j_ms->valueint : 0);
@@ -166,9 +202,9 @@ static esp_err_t handle_post_slots(httpd_req_t *req)
     return send_json(req, res);
 }
 
-static esp_err_t handle_post_clear_alarms(httpd_req_t *req)
+static esp_err_t handle_post_clear_alert(httpd_req_t *req)
 {
-    audio_dsp_clear_alarms();
+    audio_dsp_clear_alert();
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
     return send_json(req, res);
@@ -182,6 +218,11 @@ static esp_err_t handle_post_config(httpd_req_t *req)
     if (cJSON_IsNumber(j_sens)) {
         audio_dsp_set_sensitivity((uint8_t)j_sens->valueint);
     }
+    cJSON *j_pat = cJSON_GetObjectItem(body, "pattern");
+    earshot_pattern_t pat = EARSHOT_PAT_SMOKE;
+    if (parse_pattern_json(j_pat, &pat)) {
+        audio_dsp_set_pattern(pat);
+    }
     cJSON_Delete(body);
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
@@ -192,12 +233,12 @@ static esp_err_t handle_post_simulate(httpd_req_t *req)
 {
     cJSON *body = read_json_body(req);
     if (!body) return ESP_FAIL;
-    cJSON *j_kind = cJSON_GetObjectItem(body, "kind");
-    cJSON *j_slot = cJSON_GetObjectItem(body, "slot");
-    audio_dsp_simulate_event(
-        cJSON_IsString(j_kind) ? j_kind->valuestring : "slot",
-        cJSON_IsNumber(j_slot) ? j_slot->valueint : 0);
+    cJSON *j_pat = cJSON_GetObjectItem(body, "pattern");
+    earshot_pattern_t pat = EARSHOT_PAT_COUNT; /* Sentinel: use active pattern */
+    parse_pattern_json(j_pat, &pat);
     cJSON_Delete(body);
+
+    audio_dsp_simulate_trigger(pat);
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
     return send_json(req, res);
@@ -298,15 +339,17 @@ esp_err_t http_api_init(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 6144;
-    cfg.max_uri_handlers = 12;
+    cfg.max_uri_handlers = 14;
     httpd_handle_t srv = NULL;
     ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
 
     const httpd_uri_t uris[] = {
         { .uri = "/api/status",       .method = HTTP_GET,  .handler = handle_get_status },
+        { .uri = "/api/pattern",      .method = HTTP_POST, .handler = handle_post_pattern },
         { .uri = "/api/learn",        .method = HTTP_POST, .handler = handle_post_learn },
-        { .uri = "/api/slots",        .method = HTTP_POST, .handler = handle_post_slots },
-        { .uri = "/api/clear_alarms", .method = HTTP_POST, .handler = handle_post_clear_alarms },
+        { .uri = "/api/custom",       .method = HTTP_POST, .handler = handle_post_custom },
+        { .uri = "/api/clear_alert",  .method = HTTP_POST, .handler = handle_post_clear_alert },
+        { .uri = "/api/clear_alarms", .method = HTTP_POST, .handler = handle_post_clear_alert },
         { .uri = "/api/config",       .method = HTTP_POST, .handler = handle_post_config },
         { .uri = "/api/simulate",     .method = HTTP_POST, .handler = handle_post_simulate },
         { .uri = "/api/wifi",         .method = HTTP_POST, .handler = handle_post_wifi },

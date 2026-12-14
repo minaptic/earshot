@@ -8,9 +8,11 @@ Built on the **ESP32-C6** (Rev 1.0 custom PCBA with bare `ESP32-C6-MINI-1-N4`, p
 
 ## Key Capabilities
 - **100% Local Audio DSP:** Samples an I2S MEMS microphone (`ICS-43434` on Rev 1 / `INMP441` on breadboard) at 16 kHz and runs parabolic-FFT spectral peak + multi-note melody/cadence matching in RAM. Zero audio is recorded or transmitted.
-- **Built-in UL 217 (T3 Smoke) & UL 2034 (T4 CO) Detection:** Recognizes standard 2.9–3.6 kHz Temporal-3 and Temporal-4 alarm cadences.
-- **Learn-a-Beep Appliance Profiles:** Up to 4 user-learned appliance chime signatures (up to 12 notes per slot — e.g., *Dryer*, *Washer*, *Dishwasher*, *Sump Alarm*) trained via the physical button or companion app, with local chime playback via the onboard buzzer.
-- **Dual-Mode Radio:** Switch between Zigbee 3.0 and Wi-Fi mode via BLE or the local HTTP API, reusing the PilotLight provisioning and app stack.
+- **Single-Pattern Focus for Accuracy:** Listens for **one selected sound pattern at a time**, eliminating cross-talk and false positives from unrelated detectors.
+- **Pre-Trained Pattern Library + Custom Learn:**
+  - Built-in presets: **Smoke Alarm (UL 217 T3)**, **CO Alarm (UL 2034 T4)**, **Doorbell Chime**, **LG Appliance**, **Samsung Appliance**, **Glass Break**, and **Dog Bark**.
+  - **Custom Pattern:** A single user-learned sound signature (up to 12 notes) trained via the physical button (1.5s press) or companion app, with local buzzer preview playback.
+- **Dual-Mode Radio:** Switch between Zigbee 3.0 (single sensor endpoint + pattern selector attribute) and Wi-Fi HTTP + BLE mode.
 
 ## Pinout (Rev 1.0 `ESP32-C6-MINI-1-N4` & XIAO Breadboard)
 The Rev 1.0 custom PCBA uses the exact same GPIO assignments as the XIAO breadboard prototype:
@@ -24,7 +26,7 @@ The Rev 1.0 custom PCBA uses the exact same GPIO assignments as the XIAO breadbo
 | `GPIO9` | Pin 23 | — | `BOOT` (`10 kΩ` pull-up `R5` + `J2` recovery header) |
 | `GPIO12` | Pin 17 | USB | Native `USB_D-` (`USBLC6-2SC6` ESD → `TYPE-C-31-M-12`) |
 | `GPIO13` | Pin 18 | USB | Native `USB_D+` (`USBLC6-2SC6` ESD → `TYPE-C-31-M-12`) |
-| `GPIO19` | Pin 25 | `D8` | `BUTTON` (`TS-1187A` + `100 nF` debounce: short=cycle slot, 1.5s=learn, 6s=reset) |
+| `GPIO19` | Pin 25 | `D8` | `BUTTON` (`TS-1187A` + `100 nF` debounce: short=clear/preview, 1.5s=learn custom, 6s=reset) |
 | `GPIO20` | Pin 26 | `D9` | `BUZZER_PWM` (`AO3400A` + `1N5819WS` → `MLT-8530` passive buzzer) |
 | `GPIO21` | Pin 27 | `D3` | `STATUS_RGB` (`SN74LV1T125DBVR` 5V shifter + `330 Ω` → `SKC6812RGBW-WS`) |
 

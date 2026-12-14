@@ -15,7 +15,7 @@
 
 static const char *TAG = "EARSHOT_MAIN";
 
-/* Target Hardware Pinout: Seeed Studio XIAO ESP32-C6 */
+/* Target Hardware Pinout: Rev 1.0 PCBA & Seeed Studio XIAO ESP32-C6 */
 #define PIN_I2S_BCLK    GPIO_NUM_0   /* D0 */
 #define PIN_I2S_WS      GPIO_NUM_1   /* D1 */
 #define PIN_I2S_SD      GPIO_NUM_2   /* D2 */
@@ -24,41 +24,18 @@ static const char *TAG = "EARSHOT_MAIN";
 #define PIN_BUZZER_PWM  GPIO_NUM_20  /* D9 */
 
 static radio_mode_t s_radio_mode = RADIO_MODE_ZIGBEE;
-static int s_selected_slot = -1;
 
-static void on_alarm(bool smoke, bool co, bool glass_break)
+static void play_melody(const earshot_melody_t *mel)
 {
-    ESP_LOGW(TAG, "ALARM EVENT: smoke=%d co=%d glass=%d", smoke, co, glass_break);
-    status_led_set_state((smoke || co || glass_break) ? LED_STATE_ALARM : LED_STATE_IDLE);
-    if (s_radio_mode == RADIO_MODE_ZIGBEE) {
-        zigbee_node_report_alarm(smoke, co, glass_break);
-    }
-}
-
-static void on_acoustic_event(bool doorbell, bool water_running, bool bark_alert)
-{
-    ESP_LOGI(TAG, "EVENT: doorbell=%d water=%d bark=%d", doorbell, water_running, bark_alert);
-    if (doorbell || bark_alert) {
-        status_led_set_state(LED_STATE_APPLIANCE_HIT);
-    }
-    if (s_radio_mode == RADIO_MODE_ZIGBEE) {
-        zigbee_node_report_events(doorbell, water_running, bark_alert);
-    }
-}
-
-static void play_slot_melody(int slot_idx)
-{
-    audio_dsp_state_t st = {0};
-    audio_dsp_get_state(&st);
-    if (slot_idx >= 0 && slot_idx < EARSHOT_MAX_SLOTS && st.slots[slot_idx].note_count > 0) {
-        earshot_slot_t *sl = &st.slots[slot_idx];
+    if (mel && mel->configured && mel->note_count > 0) {
         uint32_t total_ms = 400;
-        for (uint8_t i = 0; i < sl->note_count && i < EARSHOT_MAX_NOTES; i++) {
-            total_ms += (sl->note_dur_ms[i] > 1500 ? 1500 : sl->note_dur_ms[i]);
-            if (i > 0) total_ms += (sl->note_gap_ms[i] > 1500 ? 1500 : sl->note_gap_ms[i]);
+        uint8_t nc = mel->note_count <= EARSHOT_MAX_NOTES ? mel->note_count : EARSHOT_MAX_NOTES;
+        for (uint8_t i = 0; i < nc; i++) {
+            total_ms += (mel->note_dur_ms[i] > 1500 ? 1500 : mel->note_dur_ms[i]);
+            if (i > 0) total_ms += (mel->note_gap_ms[i] > 1500 ? 1500 : mel->note_gap_ms[i]);
         }
         audio_dsp_mute_ms(total_ms + 300);
-        status_led_play_notes(sl->note_hz, sl->note_dur_ms, sl->note_gap_ms, sl->note_count);
+        status_led_play_notes(mel->note_hz, mel->note_dur_ms, mel->note_gap_ms, nc);
     } else {
         audio_dsp_mute_ms(300);
         uint16_t h = 2400, d = 60, g = 0;
@@ -66,24 +43,79 @@ static void play_slot_melody(int slot_idx)
     }
 }
 
-static void on_slot_trigger(int slot_idx, bool active, uint16_t freq_hz)
+static void preview_active_pattern(void)
 {
-    ESP_LOGI(TAG, "Slot %d %s (%u Hz)", slot_idx, active ? "ACTIVE" : "CLEARED", freq_hz);
-    if (active) {
-        status_led_blink_count(LED_STATE_APPLIANCE_HIT, (uint8_t)(slot_idx + 1));
-        play_slot_melody(slot_idx);
-    }
-    if (s_radio_mode == RADIO_MODE_ZIGBEE) {
-        zigbee_node_report_slot(slot_idx, active, freq_hz);
+    audio_dsp_state_t st = {0};
+    audio_dsp_get_state(&st);
+    const earshot_pattern_info_t *info = dsp_pattern_info(st.active_pattern);
+    ESP_LOGI(TAG, "Previewing active pattern: %s (%s)", info->key, info->label);
+
+    status_led_blink_count(LED_STATE_SLOT_SELECT, (uint8_t)(st.active_pattern + 1));
+
+    if (st.active_pattern == EARSHOT_PAT_CUSTOM) {
+        play_melody(&st.custom);
+    } else if (info->melody) {
+        play_melody(info->melody);
+    } else if (st.active_pattern == EARSHOT_PAT_DOORBELL) {
+        static const uint16_t hz[2]  = { 1318, 1046 };
+        static const uint16_t dur[2] = { 220, 320 };
+        static const uint16_t gap[2] = { 0, 80 };
+        audio_dsp_mute_ms(950);
+        status_led_play_notes(hz, dur, gap, 2);
+    } else if (st.active_pattern == EARSHOT_PAT_SMOKE) {
+        /* One UL 217 Temporal-3 cycle: 3 x (500 ms on, 500 ms off) */
+        static const uint16_t hz[3]  = { 3150, 3150, 3150 };
+        static const uint16_t dur[3] = { 500, 500, 500 };
+        static const uint16_t gap[3] = { 0, 500, 500 };
+        audio_dsp_mute_ms(2800);
+        status_led_play_notes(hz, dur, gap, 3);
+    } else if (st.active_pattern == EARSHOT_PAT_CO) {
+        /* One UL 2034 Temporal-4 cycle: 4 x (100 ms on, 100 ms off) */
+        static const uint16_t hz[4]  = { 3150, 3150, 3150, 3150 };
+        static const uint16_t dur[4] = { 100, 100, 100, 100 };
+        static const uint16_t gap[4] = { 0, 100, 100, 100 };
+        audio_dsp_mute_ms(1000);
+        status_led_play_notes(hz, dur, gap, 4);
+    } else if (st.active_pattern == EARSHOT_PAT_GLASS_BREAK) {
+        audio_dsp_mute_ms(1000);
+        status_led_play_fx(BUZZER_FX_GLASS);
+    } else if (st.active_pattern == EARSHOT_PAT_DOG_BARK) {
+        audio_dsp_mute_ms(1500);
+        status_led_play_fx(BUZZER_FX_BARK);
     }
 }
 
-static void on_learn_result(int slot_idx, bool success, uint16_t learned_hz)
+static void on_detect(earshot_pattern_t pattern, bool active, uint16_t freq_hz)
 {
-    ESP_LOGI(TAG, "Learn slot %d %s (%u Hz)", slot_idx, success ? "OK" : "TIMEOUT", learned_hz);
+    const earshot_pattern_info_t *info = dsp_pattern_info(pattern);
+    ESP_LOGW(TAG, "DETECT [%s] %s (%u Hz)", info->key, active ? "ACTIVE" : "CLEARED", freq_hz);
+
+    if (active) {
+        if (info->is_alarm) {
+            status_led_set_state(LED_STATE_ALARM);
+        } else {
+            status_led_set_state(LED_STATE_APPLIANCE_HIT);
+        }
+    } else {
+        status_led_set_state(LED_STATE_IDLE);
+    }
+
+    if (s_radio_mode == RADIO_MODE_ZIGBEE) {
+        zigbee_node_report_detection(pattern, active, freq_hz);
+    }
+}
+
+static void on_learn_result(bool success, uint16_t learned_hz, uint8_t note_count)
+{
+    ESP_LOGI(TAG, "Custom learn %s (%u Hz, %u notes)", success ? "OK" : "TIMEOUT", learned_hz, note_count);
     if (success) {
-        status_led_blink_count(LED_STATE_LEARN_OK, (uint8_t)(slot_idx + 1));
-        play_slot_melody(slot_idx);
+        audio_dsp_state_t st = {0};
+        audio_dsp_get_state(&st);
+        status_led_blink_count(LED_STATE_LEARN_OK, 2);
+        play_melody(&st.custom);
+        if (s_radio_mode == RADIO_MODE_ZIGBEE) {
+            zigbee_node_report_pattern(EARSHOT_PAT_CUSTOM);
+        }
     } else {
         status_led_set_state(LED_STATE_IDLE);
     }
@@ -93,8 +125,8 @@ static void on_button_short(void)
 {
     audio_dsp_state_t st = {0};
     audio_dsp_get_state(&st);
-    if (st.smoke_alarm || st.co_alarm || st.glass_break || st.water_running) {
-        audio_dsp_clear_alarms();
+    if (st.triggered) {
+        audio_dsp_clear_alert();
         return;
     }
     if (st.learning) {
@@ -102,14 +134,7 @@ static void on_button_short(void)
         status_led_set_state(LED_STATE_IDLE);
         return;
     }
-    /* Cycle through user slots 0..3 with CYAN blinks + melody preview if occupied */
-    s_selected_slot = (s_selected_slot + 1) % EARSHOT_MAX_SLOTS;
-    ESP_LOGI(TAG, "Selected slot %d (occupied=%d, notes=%u)",
-             s_selected_slot, st.slots[s_selected_slot].enabled, st.slots[s_selected_slot].note_count);
-    status_led_blink_count(LED_STATE_SLOT_SELECT, (uint8_t)(s_selected_slot + 1));
-    if (st.slots[s_selected_slot].enabled && st.slots[s_selected_slot].note_count > 0) {
-        play_slot_melody(s_selected_slot);
-    }
+    preview_active_pattern();
 }
 
 static void on_button_med(void)
@@ -118,20 +143,9 @@ static void on_button_med(void)
     audio_dsp_get_state(&st);
     if (st.learning) return;
 
-    int target_slot = s_selected_slot;
-    if (target_slot < 0 || target_slot >= EARSHOT_MAX_SLOTS) {
-        target_slot = 0;
-        for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
-            if (!st.slots[i].enabled) {
-                target_slot = i;
-                break;
-            }
-        }
-        s_selected_slot = target_slot;
-    }
-    ESP_LOGI(TAG, "Entering LEARN mode for slot %d", target_slot);
+    ESP_LOGI(TAG, "Entering LEARN mode for custom pattern");
     status_led_set_state(LED_STATE_LEARNING);
-    audio_dsp_start_learn(target_slot, NULL);
+    audio_dsp_start_learn(NULL);
     ble_prov_start_window(300);
 }
 
@@ -168,24 +182,32 @@ static void serial_cmd_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(10200));
             status_led_set_state(LED_STATE_IDLE);
         } else if (n > 0 && c == 'P') {
-            play_slot_melody(0);
+            preview_active_pattern();
+        } else if (n > 0 && c >= '0' && c < (uint8_t)('0' + EARSHOT_PAT_COUNT)) {
+            /* '0'..'7': select the active pattern by index (same path as POST /api/pattern) */
+            earshot_pattern_t pat = (earshot_pattern_t)(c - '0');
+            audio_dsp_set_pattern(pat);
+            char buf[64];
+            int len = snprintf(buf, sizeof(buf), "PATTERN %s(%d)\n", dsp_pattern_info(pat)->key, (int)pat);
+            usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
         } else if (n > 0 && c == 'S') {
             audio_dsp_state_t st = {0};
             audio_dsp_get_state(&st);
-            char buf[160];
-            int len = snprintf(buf, sizeof(buf), "DSP floor=%.1fdBFS last=%uHz snr=%.1fdB learn=%d\n",
-                               st.noise_floor_dbfs, st.last_freq_hz, st.last_snr_db, st.learning);
+            const earshot_pattern_info_t *info = dsp_pattern_info(st.active_pattern);
+            char buf[192];
+            int len = snprintf(buf, sizeof(buf),
+                               "DSP pattern=%s(%d) trig=%d count=%lu floor=%.1fdBFS last=%uHz snr=%.1fdB sens=%u learn=%d\n",
+                               info->key, (int)st.active_pattern, st.triggered, (unsigned long)st.trigger_count,
+                               st.noise_floor_dbfs, st.last_freq_hz, st.last_snr_db, st.sensitivity, st.learning);
             usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
-            for (int i = 0; i < EARSHOT_MAX_SLOTS; i++) {
-                earshot_slot_t *sl = &st.slots[i];
-                len = snprintf(buf, sizeof(buf), "SLOT %d [%s] en=%d notes=%u trig=%lu\n",
-                               i, sl->name, sl->enabled, sl->note_count, (unsigned long)sl->trigger_count);
+
+            len = snprintf(buf, sizeof(buf), "CUSTOM [%s] configured=%d notes=%u\n",
+                           st.custom.name, st.custom.configured, st.custom.note_count);
+            usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
+            for (int k = 0; k < st.custom.note_count && k < EARSHOT_MAX_NOTES; k++) {
+                len = snprintf(buf, sizeof(buf), "  n%d: %uHz dur=%ums gap=%ums\n",
+                               k + 1, st.custom.note_hz[k], st.custom.note_dur_ms[k], st.custom.note_gap_ms[k]);
                 usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
-                for (int k = 0; k < sl->note_count && k < EARSHOT_MAX_NOTES; k++) {
-                    len = snprintf(buf, sizeof(buf), "  n%d: %uHz dur=%ums gap=%ums\n",
-                                   k + 1, sl->note_hz[k], sl->note_dur_ms[k], sl->note_gap_ms[k]);
-                    usb_serial_jtag_write_bytes(buf, len, pdMS_TO_TICKS(20));
-                }
             }
         }
     }
@@ -202,8 +224,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(status_led_init(PIN_STATUS_RGB, PIN_BUTTON, PIN_BUZZER_PWM,
                                     on_button_short, on_button_med, on_button_long));
-    audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD,
-                   on_alarm, on_slot_trigger, on_learn_result, on_acoustic_event);
+    audio_dsp_init(PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_SD, on_detect, on_learn_result);
     xTaskCreate(serial_cmd_task, "ser_cmd", 4096, NULL, 2, NULL);
 
     s_radio_mode = radio_mode_get();
