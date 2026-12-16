@@ -873,11 +873,14 @@ def build_pcb():
         "-o", drc_path, pcb_path
     ], check=False)
 
+    svg_path = os.path.join(REV1_DIR, f"{PRJ}-pcb.svg")
     subprocess.run([
         "kicad-cli", "pcb", "export", "svg",
+        "--page-size-mode", "2", "--exclude-drawing-sheet",
         "-l", "F.Cu,B.Cu,F.SilkS,Edge.Cuts",
-        "-o", os.path.join(REV1_DIR, f"{PRJ}-pcb.svg"), pcb_path
+        "-o", svg_path, pcb_path
     ], check=True)
+    _crop_pcb_svg(svg_path)
 
     with open(drc_path, "r", encoding="utf-8") as f:
         drc_txt = f.read()
@@ -885,6 +888,32 @@ def build_pcb():
     for m in re.finditer(r'^\[([a-z_]+)\]', drc_txt, re.M):
         counts[m.group(1)] = counts.get(m.group(1), 0) + 1
     print("DRC summary:", counts)
+
+
+def _crop_pcb_svg(svg_path, margin_mm=2.0, target_height_px=1000):
+    with open(svg_path, "r", encoding="utf-8") as f:
+        txt = f.read()
+    xs, ys = [], []
+    for m in re.finditer(r'[ML]\s*([0-9.\-]+)[,\s]+([0-9.\-]+)', txt):
+        xs.append(float(m.group(1)))
+        ys.append(float(m.group(2)))
+    for m in re.finditer(r'cx="([0-9.\-]+)"\s+cy="([0-9.\-]+)"', txt):
+        xs.append(float(m.group(1)))
+        ys.append(float(m.group(2)))
+    if not xs or not ys:
+        return
+    min_x, max_x = min(xs) - margin_mm, max(xs) + margin_mm
+    min_y, max_y = min(ys) - margin_mm, max(ys) + margin_mm
+    w_mm, h_mm = max_x - min_x, max_y - min_y
+    w_px = round(target_height_px * w_mm / h_mm)
+    txt = re.sub(
+        r'width="[^"]+"\s+height="[^"]+"\s+viewBox="[^"]+"',
+        f'width="{w_px}" height="{target_height_px}" viewBox="{min_x:.2f} {min_y:.2f} {w_mm:.2f} {h_mm:.2f}"',
+        txt,
+        count=1,
+    )
+    with open(svg_path, "w", encoding="utf-8") as f:
+        f.write(txt)
 
 
 if __name__ == "__main__":
