@@ -43,10 +43,11 @@ CHAMFER = 1.5         # Exposed front & back face perimeter chamfer (matches Pil
 DIFFUSER_T = 0.60     # Integrated front LED diffuser skin (3 layers @ 0.20 mm, matches PilotLight)
 WALL = 2.0            # Perimeter wall (2.0 mm keeps 1.6 mm at 0.4 mm parting groove & 1.15 mm at snap pockets)
 GROOVE_D = 0.40       # Parting-line reveal groove depth
-BTN_OPEN_W = 7.4      # Captive button opening (matches PilotLight 7.4 x 7.4 mm)
-BTN_SHAFT_W = 7.0     # Captive button plunger width (matches PilotLight 7.0 x 7.0 mm)
-BTN_FLANGE_W = 9.2    # Captive button flange width (matches PilotLight 9.2 x 9.2 mm)
-BTN_PROUD = 0.80      # Button protrusion proud of front face (matches PilotLight)
+BTN_OPEN_W = 7.8      # Round captive button opening diameter (mm)
+BTN_SHAFT_W = 7.4     # Round domed button plunger diameter (0.2mm radial clearance)
+BTN_FLANGE_W = 9.4    # Round captive button flange diameter (mm)
+BTN_PROUD = 0.80      # Button dome apex protrusion proud of front face (mm)
+BTN_DOME_H = 0.45     # Gentle spherical dome crown height (mm)
 GRILLE_D = 1.0        # Round side-grille hole diameter (0.9-1.0 mm accent motif)
 GRILLE_PITCH = 2.2    # Center-to-center spacing of 5-hole linear grille
 
@@ -295,12 +296,8 @@ def build_enclosure(pcb):
     baffle_cut = cyl_z(d1["x"], d1["y"], d1_top + 0.50, Z_FRONT_OUT - DIFFUSER_T, diffuser_r, 40)
     front = (front + baffle_outer) - baffle_cut
 
-    # 1b. Captive Button Opening over SW1 (21.00, 22.00): PilotLight's exact 7.4 x 7.4 mm opening + positive travel stop!
-    btn_cut = box(
-        sw1["x"] - BTN_OPEN_W / 2, sw1["x"] + BTN_OPEN_W / 2,
-        sw1["y"] - BTN_OPEN_W / 2, sw1["y"] + BTN_OPEN_W / 2,
-        Z_FRONT_IN - 0.5, Z_FRONT_OUT + 0.5,
-    )
+    # 1b. Round Captive Button Opening over SW1 (21.00, 22.00) + positive travel stop
+    btn_cut = cyl_z(sw1["x"], sw1["y"], Z_FRONT_IN - 0.5, Z_FRONT_OUT + 0.5, BTN_OPEN_W / 2.0, 48)
     front = front - btn_cut
 
     # Positive travel stop bracket on inner right wall under button flange (Z = 3.55..4.35, 0.75 mm below flange Z=5.10!)
@@ -392,20 +389,20 @@ def build_enclosure(pcb):
     back = back - cmd_recess
 
     # =========================================================================
-    # 3. CAPTIVE BUTTON CAP (button.stl — matches PilotLight's build_button_stl!)
-    #    Centered at SW1 (21.00, 22.00) in assembly coordinates; prints stem-down on bed with NO supports:
-    #      - Rear stem:   4.2 x 4.2 mm (Z = 3.50..3.90 -> 0.40 mm rest gap over 3.10 mm SW1 actuator!)
-    #      - 45-deg flare: 4.2 -> 6.6 -> 9.2 mm (Z = 3.90..5.10 -> overhang-free print transition)
-    #      - Flange:      9.2 x 9.2 x 1.0 mm (Z = 5.10..6.10, 0.10 mm rest gap behind Z=6.20 inner wall,
-    #                     0.20 mm clear above 4.90 mm BZ1 top, 0.75 mm above Z=4.35 positive travel stop!)
-    #      - Shaft:       7.0 x 7.0 mm (Z = 6.10..9.00, protrudes 0.80 mm proud of Z=8.20 front face!)
+    # 3. ROUND DOMED CAPTIVE BUTTON CAP (button.stl — smooth dome, no embossing)
     # =========================================================================
     sw1_top = T_PCB + COMP_DIMS["SW1"][2]  # 3.10 mm
     btn_z0 = sw1_top + 0.40                # 3.50 mm (0.40 mm rest gap!)
-    btn_stem = box(sw1["x"] - 2.1, sw1["x"] + 2.1, sw1["y"] - 2.1, sw1["y"] + 2.1, btn_z0, 4.00)
-    btn_flare = lofted_rect(4.2, 4.2, 4.00, BTN_FLANGE_W, BTN_FLANGE_W, 5.10, sw1["x"], sw1["y"])
-    btn_flange = box(sw1["x"] - BTN_FLANGE_W / 2, sw1["x"] + BTN_FLANGE_W / 2, sw1["y"] - BTN_FLANGE_W / 2, sw1["y"] + BTN_FLANGE_W / 2, 5.10, Z_FRONT_IN - 0.10)
-    btn_shaft = box(sw1["x"] - BTN_SHAFT_W / 2, sw1["x"] + BTN_SHAFT_W / 2, sw1["y"] - BTN_SHAFT_W / 2, sw1["y"] + BTN_SHAFT_W / 2, Z_FRONT_IN - 0.10, Z_FRONT_OUT + BTN_PROUD)
+    btn_stem = cyl_z(sw1["x"], sw1["y"], btn_z0, 4.00, 2.1, 40)
+    btn_flare = m3d.Manifold.cylinder(1.10, 2.1, BTN_FLANGE_W / 2.0, 48).translate([sw1["x"], sw1["y"], 4.00])
+    btn_flange = cyl_z(sw1["x"], sw1["y"], 5.10, Z_FRONT_IN - 0.10, BTN_FLANGE_W / 2.0, 48)
+    r_p = BTN_SHAFT_W / 2.0
+    r_sph = (r_p * r_p + BTN_DOME_H * BTN_DOME_H) / (2.0 * BTN_DOME_H)
+    z_apex = Z_FRONT_OUT + BTN_PROUD
+    z_sph_c = z_apex - r_sph
+    btn_shaft_raw = cyl_z(sw1["x"], sw1["y"], Z_FRONT_IN - 0.10, z_apex + 1.0, r_p, 64)
+    btn_dome = m3d.Manifold.sphere(r_sph, 64).translate([sw1["x"], sw1["y"], z_sph_c])
+    btn_shaft = btn_shaft_raw ^ btn_dome
     button = btn_stem + btn_flare + btn_flange + btn_shaft
 
     meta = {
