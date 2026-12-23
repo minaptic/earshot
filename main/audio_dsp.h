@@ -28,8 +28,10 @@ esp_err_t audio_dsp_init(int bclk_gpio, int ws_gpio, int sd_gpio,
 void audio_dsp_get_state(audio_dsp_state_t *out);
 esp_err_t audio_dsp_set_pattern(earshot_pattern_t pattern);
 esp_err_t audio_dsp_start_learn(const char *name);
+esp_err_t audio_dsp_start_learn_profile(const char *name, earshot_profile_type_t profile);
 void audio_dsp_cancel_learn(void);
 esp_err_t audio_dsp_configure_custom(const char *name, uint16_t target_hz, uint16_t min_pulse_ms);
+esp_err_t audio_dsp_set_custom_plugin(const earshot_melody_t *plugin, bool activate);
 void audio_dsp_clear_custom(void);
 void audio_dsp_clear_alert(void);
 void audio_dsp_set_sensitivity(uint8_t sensitivity);

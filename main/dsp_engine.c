@@ -151,6 +151,38 @@ bool dsp_pattern_from_key(const char *key, earshot_pattern_t *out)
     return false;
 }
 
+const char *dsp_profile_key(earshot_profile_type_t profile)
+{
+    switch (profile) {
+    case EARSHOT_PROFILE_CADENCE: return "cadence";
+    case EARSHOT_PROFILE_MELODY:
+    default:                      return "melody";
+    }
+}
+
+const char *dsp_profile_label(earshot_profile_type_t profile)
+{
+    switch (profile) {
+    case EARSHOT_PROFILE_CADENCE: return "Repeating Beep / Alarm";
+    case EARSHOT_PROFILE_MELODY:
+    default:                      return "Appliance Melody / Chime";
+    }
+}
+
+bool dsp_profile_from_key(const char *key, earshot_profile_type_t *out)
+{
+    if (!key || !out) return false;
+    if (strcmp(key, "melody") == 0 || strcmp(key, "chime") == 0) {
+        *out = EARSHOT_PROFILE_MELODY;
+        return true;
+    }
+    if (strcmp(key, "cadence") == 0 || strcmp(key, "beep") == 0 || strcmp(key, "alarm") == 0) {
+        *out = EARSHOT_PROFILE_CADENCE;
+        return true;
+    }
+    return false;
+}
+
 void dsp_engine_reset_detectors(dsp_engine_t *eng)
 {
     if (!eng) return;
@@ -178,6 +210,8 @@ void dsp_engine_reset_detectors(dsp_engine_t *eng)
     eng->melody_match_idx = 0;
     eng->melody_match_hits = 0;
     eng->melody_last_end_ms = 0;
+    eng->custom_cad_pulses = 0;
+    eng->custom_cad_freq = 0;
     memset(&eng->ev, 0, sizeof(eng->ev));
 }
 
@@ -209,7 +243,8 @@ void dsp_engine_set_sensitivity(dsp_engine_t *eng, uint8_t sensitivity)
     eng->sensitivity = sensitivity;
 }
 
-void dsp_engine_start_learn(dsp_engine_t *eng, uint32_t now_ms, const char *name)
+void dsp_engine_start_learn_profile(dsp_engine_t *eng, uint32_t now_ms, const char *name,
+                                    earshot_profile_type_t profile)
 {
     if (!eng) return;
     if (name && name[0]) {
@@ -217,10 +252,16 @@ void dsp_engine_start_learn(dsp_engine_t *eng, uint32_t now_ms, const char *name
     }
     dsp_engine_reset_detectors(eng);
     eng->learning = true;
+    eng->learn_profile = (profile < EARSHOT_PROFILE_COUNT) ? (uint8_t)profile : (uint8_t)EARSHOT_PROFILE_MELODY;
     eng->learn_notes = 0;
     eng->learn_last_end_ms = now_ms;
     eng->learn_arm_ms = now_ms + DSP_LEARN_ARM_MS;
     eng->learn_deadline_ms = now_ms + DSP_LEARN_TIMEOUT_MS;
+}
+
+void dsp_engine_start_learn(dsp_engine_t *eng, uint32_t now_ms, const char *name)
+{
+    dsp_engine_start_learn_profile(eng, now_ms, name, EARSHOT_PROFILE_MELODY);
 }
 
 void dsp_engine_cancel_learn(dsp_engine_t *eng)
@@ -369,13 +410,35 @@ static void finalize_learn(dsp_engine_t *eng, dsp_frame_result_t *res)
 {
     earshot_melody_t *m = &eng->custom;
     m->configured = true;
+    m->profile = eng->learn_profile;
     m->note_count = eng->learn_notes;
     m->target_hz = eng->learn_hz[0];
     m->min_pulse_ms = (uint16_t)(eng->learn_dur[0] > 150 ? 100 : 80);
+    m->cadence_on_ms = 0;
+    m->cadence_off_ms = 0;
+    m->cadence_pulses = 0;
+    m->band_lo_hz = 0;
+    m->band_hi_hz = 0;
     for (int n = 0; n < eng->learn_notes; n++) {
         m->note_hz[n] = eng->learn_hz[n];
         m->note_dur_ms[n] = eng->learn_dur[n];
         m->note_gap_ms[n] = eng->learn_gap[n];
+    }
+    if (m->profile == EARSHOT_PROFILE_CADENCE && eng->learn_notes >= 2) {
+        m->target_hz = median_u16(eng->learn_hz, eng->learn_notes);
+        m->cadence_on_ms = median_u16(eng->learn_dur, eng->learn_notes);
+        m->cadence_off_ms = median_u16(&eng->learn_gap[1], eng->learn_notes - 1);
+        if (m->cadence_off_ms < 40) m->cadence_off_ms = 40;
+        m->cadence_pulses = eng->learn_notes > 6 ? 6 : eng->learn_notes;
+        m->min_pulse_ms = (uint16_t)(m->cadence_on_ms * 55 / 100);
+        if (m->min_pulse_ms < 40) m->min_pulse_ms = 40;
+        uint16_t half_bw = (uint16_t)((uint32_t)m->target_hz * 12 / 100);
+        if (half_bw < 250) half_bw = 250;
+        m->band_lo_hz = (m->target_hz > half_bw + 437) ? (uint16_t)(m->target_hz - half_bw) : 437;
+        m->band_hi_hz = (m->target_hz + half_bw < 5500) ? (uint16_t)(m->target_hz + half_bw) : 5500;
+    } else if (m->profile == EARSHOT_PROFILE_CADENCE) {
+        /* Fallback if only 1 beep captured */
+        m->profile = EARSHOT_PROFILE_MELODY;
     }
     res->learn_complete = true;
     res->learned_freq_hz = m->target_hz;
@@ -676,6 +739,24 @@ void dsp_engine_process_frame(dsp_engine_t *eng, const int16_t *pcm_in, uint32_t
     if (!eng->learning && eng->active_pattern >= 0 && eng->active_pattern < EARSHOT_PAT_COUNT) {
         bin_lo = k_band_profiles[eng->active_pattern].bin_lo;
         bin_hi = k_band_profiles[eng->active_pattern].bin_hi;
+        if (eng->active_pattern == EARSHOT_PAT_CUSTOM && eng->custom.configured) {
+            uint16_t lo_hz = eng->custom.band_lo_hz;
+            uint16_t hi_hz = eng->custom.band_hi_hz;
+            if ((lo_hz == 0 || hi_hz <= lo_hz) &&
+                eng->custom.profile == EARSHOT_PROFILE_CADENCE && eng->custom.target_hz >= 437) {
+                uint16_t half_bw = (uint16_t)((uint32_t)eng->custom.target_hz * 12 / 100);
+                if (half_bw < 250) half_bw = 250;
+                lo_hz = (eng->custom.target_hz > half_bw + 437) ? (uint16_t)(eng->custom.target_hz - half_bw) : 437;
+                hi_hz = (eng->custom.target_hz + half_bw < 5500) ? (uint16_t)(eng->custom.target_hz + half_bw) : 5500;
+            }
+            if (lo_hz > 0 && hi_hz > lo_hz) {
+                bin_lo = (int)(lo_hz / 62.5f);
+                bin_hi = (int)((hi_hz + 62.4f) / 62.5f);
+                if (bin_lo < 7) bin_lo = 7;
+                if (bin_hi > 88) bin_hi = 88;
+                if (bin_hi <= bin_lo) { bin_lo = 7; bin_hi = 88; }
+            }
+        }
     }
     dsp_analyze_frame_band(pcm, DSP_FRAME_SAMPLES, &f, bin_lo, bin_hi);
     if (feat_out) *feat_out = f;
@@ -838,8 +919,9 @@ void dsp_engine_process_frame(dsp_engine_t *eng, const int16_t *pcm_in, uint32_t
 
     /* Learn Mode: capture notes for the single Custom pattern */
     if (eng->learning) {
+        uint32_t min_learn_dur = (eng->learn_profile == EARSHOT_PROFILE_CADENCE) ? 50 : 90;
         if ((int32_t)(now_ms - eng->learn_arm_ms) >= 0 &&
-            dur_ms >= 90 && saved_freq >= 750 && saved_rms >= 0.0018f) {
+            dur_ms >= min_learn_dur && saved_freq >= 600 && saved_rms >= 0.0018f) {
             if (eng->learn_notes < EARSHOT_MAX_NOTES) {
                 eng->learn_hz[eng->learn_notes] = saved_freq;
                 eng->learn_dur[eng->learn_notes] = (uint16_t)(dur_ms > 5000 ? 5000 : dur_ms);
@@ -949,7 +1031,45 @@ void dsp_engine_process_frame(dsp_engine_t *eng, const int16_t *pcm_in, uint32_t
         break;
 
     case EARSHOT_PAT_CUSTOM:
-        if (dur_ms >= 90 && saved_rms >= 0.0020f && eng->custom.configured) {
+        if (!eng->custom.configured || saved_rms < 0.0020f) break;
+        if (eng->custom.profile == EARSHOT_PROFILE_CADENCE) {
+            uint16_t tgt = eng->custom.target_hz;
+            uint16_t on_ms = eng->custom.cadence_on_ms > 0 ? eng->custom.cadence_on_ms : 200;
+            uint16_t off_ms = eng->custom.cadence_off_ms > 0 ? eng->custom.cadence_off_ms : 200;
+            uint8_t req = (eng->custom.cadence_pulses >= 2 && eng->custom.cadence_pulses <= 8)
+                              ? eng->custom.cadence_pulses
+                              : 3;
+            uint16_t ftol = (uint16_t)((uint32_t)tgt * 5 / 100);
+            if (ftol < 60) ftol = 60;
+            uint32_t dur_lo = (uint32_t)on_ms * 55 / 100;
+            if (dur_lo < 40) dur_lo = 40;
+            uint32_t dur_hi = (uint32_t)on_ms * 165 / 100;
+            if (dur_hi < dur_lo + 80) dur_hi = dur_lo + 80;
+            uint32_t gap_lo = (uint32_t)off_ms * 45 / 100;
+            if (gap_lo < 30) gap_lo = 30;
+            uint32_t gap_hi = (uint32_t)off_ms * 185 / 100;
+            if (gap_hi < gap_lo + 100) gap_hi = gap_lo + 100;
+            uint32_t reset_gap = (uint32_t)off_ms * 4;
+            if (reset_gap < 2500) reset_gap = 2500;
+
+            if (tgt > 0 && abs((int)saved_freq - (int)tgt) <= ftol &&
+                dur_ms >= dur_lo && dur_ms <= dur_hi) {
+                if (eng->custom_cad_pulses > 0 && gap_ms >= gap_lo && gap_ms <= gap_hi &&
+                    abs((int)saved_freq - (int)eng->custom_cad_freq) <= 60) {
+                    eng->custom_cad_pulses++;
+                } else {
+                    eng->custom_cad_pulses = 1;
+                    eng->custom_cad_freq = saved_freq;
+                }
+                if (eng->custom_cad_pulses >= req) {
+                    eng->custom_cad_pulses = 0;
+                    res->triggered = true;
+                    res->trigger_freq_hz = saved_freq;
+                }
+            } else if (gap_ms > reset_gap) {
+                eng->custom_cad_pulses = 0;
+            }
+        } else if (dur_ms >= 90) {
             if (match_melody_note(eng, &eng->custom, saved_freq, orig_start_ms, end_ms, dur_ms)) {
                 res->triggered = true;
                 res->trigger_freq_hz = saved_freq;

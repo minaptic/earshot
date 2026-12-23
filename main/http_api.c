@@ -71,6 +71,42 @@ static bool parse_pattern_json(cJSON *item, earshot_pattern_t *out)
     return false;
 }
 
+static cJSON *build_custom_json(const earshot_melody_t *m, bool include_schema)
+{
+    cJSON *custom = cJSON_CreateObject();
+    if (include_schema) {
+        cJSON_AddStringToObject(custom, "schema", "earshot.plugin.v1");
+    }
+    cJSON_AddBoolToObject(custom, "configured", m->configured);
+    cJSON_AddStringToObject(custom, "profile", dsp_profile_key((earshot_profile_type_t)m->profile));
+    cJSON_AddStringToObject(custom, "name", m->name);
+    cJSON_AddNumberToObject(custom, "target_hz", m->target_hz);
+    cJSON_AddNumberToObject(custom, "min_pulse_ms", m->min_pulse_ms);
+    if (m->band_lo_hz > 0 && m->band_hi_hz > m->band_lo_hz) {
+        cJSON_AddNumberToObject(custom, "band_lo_hz", m->band_lo_hz);
+        cJSON_AddNumberToObject(custom, "band_hi_hz", m->band_hi_hz);
+    }
+    if (m->profile == EARSHOT_PROFILE_CADENCE) {
+        cJSON *cad = cJSON_CreateObject();
+        cJSON_AddNumberToObject(cad, "on_ms", m->cadence_on_ms);
+        cJSON_AddNumberToObject(cad, "off_ms", m->cadence_off_ms);
+        cJSON_AddNumberToObject(cad, "pulses", m->cadence_pulses);
+        cJSON_AddItemToObject(custom, "cadence", cad);
+    }
+    cJSON_AddNumberToObject(custom, "note_count", m->note_count);
+    cJSON *notes = cJSON_CreateArray();
+    uint8_t nc = m->note_count <= EARSHOT_MAX_NOTES ? m->note_count : EARSHOT_MAX_NOTES;
+    for (uint8_t n = 0; n < nc; n++) {
+        cJSON *no = cJSON_CreateObject();
+        cJSON_AddNumberToObject(no, "hz", m->note_hz[n]);
+        cJSON_AddNumberToObject(no, "dur_ms", m->note_dur_ms[n]);
+        cJSON_AddNumberToObject(no, "gap_ms", m->note_gap_ms[n]);
+        cJSON_AddItemToArray(notes, no);
+    }
+    cJSON_AddItemToObject(custom, "notes", notes);
+    return custom;
+}
+
 static esp_err_t handle_get_status(httpd_req_t *req)
 {
     audio_dsp_state_t st = {0};
@@ -103,23 +139,17 @@ static esp_err_t handle_get_status(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "noise_floor_dbfs", st.noise_floor_dbfs);
     cJSON_AddNumberToObject(root, "sensitivity", st.sensitivity);
 
-    cJSON *custom = cJSON_CreateObject();
-    cJSON_AddBoolToObject(custom, "configured", st.custom.configured);
-    cJSON_AddStringToObject(custom, "name", st.custom.name);
-    cJSON_AddNumberToObject(custom, "target_hz", st.custom.target_hz);
-    cJSON_AddNumberToObject(custom, "min_pulse_ms", st.custom.min_pulse_ms);
-    cJSON_AddNumberToObject(custom, "note_count", st.custom.note_count);
-    cJSON *notes = cJSON_CreateArray();
-    uint8_t nc = st.custom.note_count <= EARSHOT_MAX_NOTES ? st.custom.note_count : EARSHOT_MAX_NOTES;
-    for (uint8_t n = 0; n < nc; n++) {
-        cJSON *no = cJSON_CreateObject();
-        cJSON_AddNumberToObject(no, "hz", st.custom.note_hz[n]);
-        cJSON_AddNumberToObject(no, "dur_ms", st.custom.note_dur_ms[n]);
-        cJSON_AddNumberToObject(no, "gap_ms", st.custom.note_gap_ms[n]);
-        cJSON_AddItemToArray(notes, no);
+    cJSON_AddItemToObject(root, "custom", build_custom_json(&st.custom, false));
+
+    cJSON *profiles = cJSON_CreateArray();
+    for (int i = 0; i < EARSHOT_PROFILE_COUNT; i++) {
+        cJSON *pr = cJSON_CreateObject();
+        cJSON_AddStringToObject(pr, "key", dsp_profile_key((earshot_profile_type_t)i));
+        cJSON_AddStringToObject(pr, "label", dsp_profile_label((earshot_profile_type_t)i));
+        cJSON_AddBoolToObject(pr, "learn_supported", true);
+        cJSON_AddItemToArray(profiles, pr);
     }
-    cJSON_AddItemToObject(custom, "notes", notes);
-    cJSON_AddItemToObject(root, "custom", custom);
+    cJSON_AddItemToObject(root, "profiles", profiles);
 
     cJSON *patterns = cJSON_CreateArray();
     for (int i = 0; i < EARSHOT_PAT_COUNT; i++) {
@@ -171,13 +201,25 @@ static esp_err_t handle_post_learn(httpd_req_t *req)
         audio_dsp_cancel_learn();
     } else {
         cJSON *j_name = cJSON_GetObjectItem(body, "name");
+        cJSON *j_prof = cJSON_GetObjectItem(body, "profile");
         const char *name = cJSON_IsString(j_name) ? j_name->valuestring : NULL;
-        audio_dsp_start_learn(name);
+        earshot_profile_type_t prof = EARSHOT_PROFILE_MELODY;
+        if (cJSON_IsString(j_prof)) {
+            dsp_profile_from_key(j_prof->valuestring, &prof);
+        }
+        audio_dsp_start_learn_profile(name, prof);
     }
     cJSON_Delete(body);
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
     return send_json(req, res);
+}
+
+static esp_err_t handle_get_custom(httpd_req_t *req)
+{
+    audio_dsp_state_t st;
+    audio_dsp_get_state(&st);
+    return send_json(req, build_custom_json(&st.custom, true));
 }
 
 static esp_err_t handle_post_custom(httpd_req_t *req)
@@ -187,18 +229,109 @@ static esp_err_t handle_post_custom(httpd_req_t *req)
     cJSON *j_del = cJSON_GetObjectItem(body, "delete");
     if (cJSON_IsBool(j_del) && cJSON_IsTrue(j_del)) {
         audio_dsp_clear_custom();
+        cJSON_Delete(body);
+        cJSON *res = cJSON_CreateObject();
+        cJSON_AddBoolToObject(res, "ok", true);
+        return send_json(req, res);
+    }
+
+    cJSON *j_prof  = cJSON_GetObjectItem(body, "profile");
+    cJSON *j_notes = cJSON_GetObjectItem(body, "notes");
+    cJSON *j_cad   = cJSON_GetObjectItem(body, "cadence");
+    cJSON *j_name  = cJSON_GetObjectItem(body, "name");
+    cJSON *j_hz    = cJSON_GetObjectItem(body, "target_hz");
+    cJSON *j_ms    = cJSON_GetObjectItem(body, "min_pulse_ms");
+    cJSON *j_blo   = cJSON_GetObjectItem(body, "band_lo_hz");
+    cJSON *j_bhi   = cJSON_GetObjectItem(body, "band_hi_hz");
+    cJSON *j_act   = cJSON_GetObjectItem(body, "activate");
+
+    if (cJSON_IsString(j_prof) || cJSON_IsArray(j_notes) || cJSON_IsObject(j_cad)) {
+        earshot_melody_t plug = {0};
+        plug.configured = true;
+        snprintf(plug.name, EARSHOT_PATTERN_NAME_LEN, "%s",
+                 (cJSON_IsString(j_name) && j_name->valuestring[0]) ? j_name->valuestring : "Custom");
+        earshot_profile_type_t prof = EARSHOT_PROFILE_MELODY;
+        if (cJSON_IsString(j_prof)) {
+            dsp_profile_from_key(j_prof->valuestring, &prof);
+        } else if (cJSON_IsObject(j_cad)) {
+            prof = EARSHOT_PROFILE_CADENCE;
+        }
+        plug.profile = (uint8_t)prof;
+        if (cJSON_IsNumber(j_hz) && j_hz->valueint >= 300 && j_hz->valueint <= 7500) {
+            plug.target_hz = (uint16_t)j_hz->valueint;
+        }
+        plug.min_pulse_ms = (cJSON_IsNumber(j_ms) && j_ms->valueint >= 40) ? (uint16_t)j_ms->valueint : 80;
+        if (cJSON_IsNumber(j_blo) && cJSON_IsNumber(j_bhi) &&
+            j_blo->valueint >= 300 && j_bhi->valueint > j_blo->valueint && j_bhi->valueint <= 7500) {
+            plug.band_lo_hz = (uint16_t)j_blo->valueint;
+            plug.band_hi_hz = (uint16_t)j_bhi->valueint;
+        }
+        if (cJSON_IsArray(j_notes)) {
+            int cnt = cJSON_GetArraySize(j_notes);
+            if (cnt > EARSHOT_MAX_NOTES) cnt = EARSHOT_MAX_NOTES;
+            for (int i = 0; i < cnt; i++) {
+                cJSON *item = cJSON_GetArrayItem(j_notes, i);
+                if (!cJSON_IsObject(item)) continue;
+                cJSON *nh = cJSON_GetObjectItem(item, "hz");
+                cJSON *nd = cJSON_GetObjectItem(item, "dur_ms");
+                cJSON *ng = cJSON_GetObjectItem(item, "gap_ms");
+                if (!cJSON_IsNumber(nh) || nh->valueint < 300 || nh->valueint > 7500) continue;
+                plug.note_hz[plug.note_count] = (uint16_t)nh->valueint;
+                plug.note_dur_ms[plug.note_count] = (cJSON_IsNumber(nd) && nd->valueint > 0) ? (uint16_t)nd->valueint : 150;
+                plug.note_gap_ms[plug.note_count] = (cJSON_IsNumber(ng) && ng->valueint >= 0) ? (uint16_t)ng->valueint : 0;
+                plug.note_count++;
+            }
+            if (plug.target_hz == 0 && plug.note_count > 0) {
+                plug.target_hz = plug.note_hz[0];
+            }
+        }
+        if (plug.profile == EARSHOT_PROFILE_CADENCE) {
+            uint16_t on_ms = 200, off_ms = 200;
+            uint8_t pulses = 3;
+            if (cJSON_IsObject(j_cad)) {
+                cJSON *jo = cJSON_GetObjectItem(j_cad, "on_ms");
+                cJSON *jf = cJSON_GetObjectItem(j_cad, "off_ms");
+                cJSON *jp = cJSON_GetObjectItem(j_cad, "pulses");
+                if (cJSON_IsNumber(jo) && jo->valueint >= 40 && jo->valueint <= 5000) on_ms = (uint16_t)jo->valueint;
+                if (cJSON_IsNumber(jf) && jf->valueint >= 40 && jf->valueint <= 5000) off_ms = (uint16_t)jf->valueint;
+                if (cJSON_IsNumber(jp) && jp->valueint >= 2 && jp->valueint <= 8) pulses = (uint8_t)jp->valueint;
+            }
+            if (plug.target_hz == 0) {
+                cJSON_Delete(body);
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Cadence plugin requires target_hz (300..7500)");
+                return ESP_FAIL;
+            }
+            plug.cadence_on_ms = on_ms;
+            plug.cadence_off_ms = off_ms;
+            plug.cadence_pulses = pulses;
+            if (plug.note_count == 0) {
+                uint8_t synth = pulses <= EARSHOT_MAX_NOTES ? pulses : EARSHOT_MAX_NOTES;
+                plug.note_count = synth;
+                for (uint8_t i = 0; i < synth; i++) {
+                    plug.note_hz[i] = plug.target_hz;
+                    plug.note_dur_ms[i] = on_ms;
+                    plug.note_gap_ms[i] = (i == 0) ? 0 : off_ms;
+                }
+            }
+        } else if (plug.note_count == 0 && plug.target_hz == 0) {
+            cJSON_Delete(body);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Melody plugin requires notes[] or target_hz");
+            return ESP_FAIL;
+        }
+        bool activate = cJSON_IsBool(j_act) && cJSON_IsTrue(j_act);
+        audio_dsp_set_custom_plugin(&plug, activate);
     } else {
-        cJSON *j_name = cJSON_GetObjectItem(body, "name");
-        cJSON *j_hz   = cJSON_GetObjectItem(body, "target_hz");
-        cJSON *j_ms   = cJSON_GetObjectItem(body, "min_pulse_ms");
         audio_dsp_configure_custom(
             cJSON_IsString(j_name) ? j_name->valuestring : NULL,
             cJSON_IsNumber(j_hz) ? (uint16_t)j_hz->valueint : 0,
             cJSON_IsNumber(j_ms) ? (uint16_t)j_ms->valueint : 0);
     }
     cJSON_Delete(body);
+    audio_dsp_state_t st;
+    audio_dsp_get_state(&st);
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
+    cJSON_AddItemToObject(res, "custom", build_custom_json(&st.custom, true));
     return send_json(req, res);
 }
 
@@ -347,6 +480,7 @@ esp_err_t http_api_init(void)
         { .uri = "/api/status",       .method = HTTP_GET,  .handler = handle_get_status },
         { .uri = "/api/pattern",      .method = HTTP_POST, .handler = handle_post_pattern },
         { .uri = "/api/learn",        .method = HTTP_POST, .handler = handle_post_learn },
+        { .uri = "/api/custom",       .method = HTTP_GET,  .handler = handle_get_custom },
         { .uri = "/api/custom",       .method = HTTP_POST, .handler = handle_post_custom },
         { .uri = "/api/clear_alert",  .method = HTTP_POST, .handler = handle_post_clear_alert },
         { .uri = "/api/clear_alarms", .method = HTTP_POST, .handler = handle_post_clear_alert },

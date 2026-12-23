@@ -36,6 +36,12 @@ typedef enum {
     EARSHOT_PAT_COUNT       = 8,
 } earshot_pattern_t;
 
+typedef enum {
+    EARSHOT_PROFILE_MELODY  = 0,  /* Multi-note appliance jingle / chime */
+    EARSHOT_PROFILE_CADENCE = 1,  /* Single-pitch repeating beep / alarm (narrow FFT band) */
+    EARSHOT_PROFILE_COUNT   = 2,
+} earshot_profile_type_t;
+
 typedef struct {
     bool     configured;
     char     name[EARSHOT_PATTERN_NAME_LEN];
@@ -45,6 +51,13 @@ typedef struct {
     uint16_t note_hz[EARSHOT_MAX_NOTES];
     uint16_t note_dur_ms[EARSHOT_MAX_NOTES];
     uint16_t note_gap_ms[EARSHOT_MAX_NOTES];
+    /* Profile & cadence parameters (zero-initialized = melody) */
+    uint8_t  profile;          /* earshot_profile_type_t */
+    uint16_t cadence_on_ms;    /* nominal pulse duration (ms) */
+    uint16_t cadence_off_ms;   /* nominal inter-pulse gap (ms) */
+    uint8_t  cadence_pulses;   /* pulses required to trigger (2..8) */
+    uint16_t band_lo_hz;       /* optional narrow FFT band lower bound (0 = auto) */
+    uint16_t band_hi_hz;       /* optional narrow FFT band upper bound (0 = auto) */
 } earshot_melody_t;
 
 typedef struct {
@@ -147,6 +160,7 @@ typedef struct {
 
     /* Learn mode state */
     bool              learning;
+    uint8_t           learn_profile; /* earshot_profile_type_t */
     uint32_t          learn_arm_ms;
     uint32_t          learn_deadline_ms;
     uint8_t           learn_notes;
@@ -184,6 +198,8 @@ typedef struct {
     uint8_t           melody_match_idx;
     uint8_t           melody_match_hits;
     uint32_t          melody_last_end_ms;
+    uint8_t           custom_cad_pulses;
+    uint16_t          custom_cad_freq;
     dsp_event_t       ev;           /* acoustic event tracker (glass break, dog bark) */
     dsp_frame_features_t ev_pending; /* one quiet frame held until we know the event goes on */
     float             ev_pending_db;
@@ -191,6 +207,9 @@ typedef struct {
 
 const earshot_pattern_info_t *dsp_pattern_info(earshot_pattern_t pat);
 bool dsp_pattern_from_key(const char *key, earshot_pattern_t *out);
+const char *dsp_profile_key(earshot_profile_type_t profile);
+const char *dsp_profile_label(earshot_profile_type_t profile);
+bool dsp_profile_from_key(const char *key, earshot_profile_type_t *out);
 
 void dsp_engine_init(dsp_engine_t *eng);
 void dsp_engine_reset_detectors(dsp_engine_t *eng);
@@ -198,6 +217,8 @@ void dsp_engine_set_pattern(dsp_engine_t *eng, earshot_pattern_t pat);
 void dsp_engine_set_sensitivity(dsp_engine_t *eng, uint8_t sensitivity);
 
 void dsp_engine_start_learn(dsp_engine_t *eng, uint32_t now_ms, const char *name);
+void dsp_engine_start_learn_profile(dsp_engine_t *eng, uint32_t now_ms, const char *name,
+                                    earshot_profile_type_t profile);
 void dsp_engine_cancel_learn(dsp_engine_t *eng);
 
 void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out);

@@ -34,7 +34,7 @@ static void save_config_nvs(void)
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, "pat_v5", (uint8_t)s_eng.active_pattern);
         nvs_set_u8(h, "sens", s_eng.sensitivity);
-        nvs_set_blob(h, "custom_v5", &s_eng.custom, sizeof(s_eng.custom));
+        nvs_set_blob(h, "custom_v6", &s_eng.custom, sizeof(s_eng.custom));
         nvs_commit(h);
         nvs_close(h);
     }
@@ -53,7 +53,11 @@ static void load_config_nvs(void)
             s_eng.sensitivity = sens;
         }
         size_t sz = sizeof(s_eng.custom);
-        nvs_get_blob(h, "custom_v5", &s_eng.custom, &sz);
+        if (nvs_get_blob(h, "custom_v6", &s_eng.custom, &sz) != ESP_OK) {
+            /* Migrate legacy v5 melody blob (trailing profile/cadence fields stay zero = melody) */
+            sz = sizeof(s_eng.custom);
+            nvs_get_blob(h, "custom_v5", &s_eng.custom, &sz);
+        }
         nvs_close(h);
     }
 }
@@ -282,13 +286,18 @@ esp_err_t audio_dsp_set_pattern(earshot_pattern_t pattern)
     return ESP_OK;
 }
 
-esp_err_t audio_dsp_start_learn(const char *name)
+esp_err_t audio_dsp_start_learn_profile(const char *name, earshot_profile_type_t profile)
 {
     uint32_t now_ms = xTaskGetTickCount() * portTICK_PERIOD_MS;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    dsp_engine_start_learn(&s_eng, now_ms, name);
+    dsp_engine_start_learn_profile(&s_eng, now_ms, name, profile);
     xSemaphoreGive(s_lock);
     return ESP_OK;
+}
+
+esp_err_t audio_dsp_start_learn(const char *name)
+{
+    return audio_dsp_start_learn_profile(name, EARSHOT_PROFILE_MELODY);
 }
 
 void audio_dsp_cancel_learn(void)
@@ -316,6 +325,30 @@ esp_err_t audio_dsp_configure_custom(const char *name, uint16_t target_hz, uint1
     }
     if (min_pulse_ms > 0) {
         s_eng.custom.min_pulse_ms = min_pulse_ms;
+    }
+    save_config_nvs();
+    xSemaphoreGive(s_lock);
+    return ESP_OK;
+}
+
+esp_err_t audio_dsp_set_custom_plugin(const earshot_melody_t *plugin, bool activate)
+{
+    if (!plugin) return ESP_ERR_INVALID_ARG;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_eng.custom = *plugin;
+    s_eng.custom.configured = true;
+    if (s_eng.custom.name[0] == '\0') {
+        snprintf(s_eng.custom.name, EARSHOT_PATTERN_NAME_LEN, "Custom");
+    }
+    if (s_eng.custom.note_count > EARSHOT_MAX_NOTES) {
+        s_eng.custom.note_count = EARSHOT_MAX_NOTES;
+    }
+    if (activate) {
+        s_triggered = false;
+        s_trigger_count = 0;
+        dsp_engine_set_pattern(&s_eng, EARSHOT_PAT_CUSTOM);
+    } else if (s_eng.active_pattern == EARSHOT_PAT_CUSTOM) {
+        dsp_engine_reset_detectors(&s_eng);
     }
     save_config_nvs();
     xSemaphoreGive(s_lock);
