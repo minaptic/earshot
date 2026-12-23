@@ -368,22 +368,26 @@ def build_enclosure(pcb):
         box(2.0, W_PCB - 2.0, 0.1, 1.0, Z_BACK_IN, -0.05),
     ]
 
-    # 2a. Mic Acoustic Seal Boss & Wide High-Frequency Left Duct (5.6 x 1.8 mm)
+    # 2a. Direct Rear-Port Acoustic Horn + Wide Left Duct Relief (5.6 x 1.8 mm)
+    # Straight-through Ø 3.1 mm bore from outer back face to MK1 PCB bottom-port (4.2 mm straight path ->
+    # ~20 kHz resonance, flat across 0..8 kHz for glass-break HF) with 45-deg self-supporting outer flare
+    # (Ø 4.7 mm at Z=-4.20 tapering to Ø 3.1 mm at Z=-3.40). Side duct stays open as wall-mount relief.
     mic_boss_base = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_IN, -0.35, 2.35, 36)
     mic_loc_rim = (
         cyl_z(mk_h["x"], mk_h["y"], -0.36, -0.15, 2.35, 36)
         - cyl_z(mk_h["x"], mk_h["y"], -0.37, -0.10, 1.55, 36)
     )
     duct_outer = box(ix0 + FIT, mk_h["x"], mk_h["y"] - 3.60, mk_h["y"] + 3.60, Z_BACK_IN, -0.05)
-    mic_bore_vert = cyl_z(mk_h["x"], mk_h["y"], -1.95, 0.10, 1.15, 28)
+    mic_bore_vert = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_OUT - 0.50, 0.10, 1.55, 36)
+    mic_rear_flare = m3d.Manifold.cylinder(0.90, 2.45, 1.55, 36).translate([mk_h["x"], mk_h["y"], Z_BACK_OUT - 0.10])
     mic_duct_horiz = box(ox0 - 0.5, mk_h["x"], mk_h["y"] - 2.80, mk_h["y"] + 2.80, -1.95, -0.15)
     gasket_clear = cyl_z(mk_h["x"], mk_h["y"], -0.35, 0.10, 1.55, 36)
 
     back = m3d.Manifold.batch_boolean([back_base, back_rim, mic_boss_base, mic_loc_rim, duct_outer] + snap_tabs + bot_rails, m3d.OpType.Add)
-    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_duct_horiz, gasket_clear], m3d.OpType.Add)
+    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_rear_flare, mic_duct_horiz, gasket_clear], m3d.OpType.Add)
 
-    # 2b. Shallow Command Strip Recess on outer back face (Z=-4.20..-3.60, clear of mic channel & chamfer) — UNCHANGED!
-    cmd_recess = rounded_rect_prism(5.75, 22.25, 7.0, 45.0, Z_BACK_OUT - 0.1, Z_BACK_OUT + 0.60, 1.5)
+    # 2b. Shallow Command Strip Recess on outer back face (Z=-4.20..-3.60, clear of rear mic horn at x<=6.10)
+    cmd_recess = rounded_rect_prism(6.60, 22.25, 7.0, 45.0, Z_BACK_OUT - 0.1, Z_BACK_OUT + 0.60, 1.5)
     back = back - cmd_recess
 
     # =========================================================================

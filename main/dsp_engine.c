@@ -683,7 +683,7 @@ void dsp_engine_process_frame(dsp_engine_t *eng, const int16_t *pcm_in, uint32_t
     /* Adaptive noise floor tracks quiet non-tonal frames only */
     if (f.snr_db < 12.0f && f.rms < eng->noise_floor * 2.0f) {
         eng->noise_floor = eng->noise_floor * 0.98f + f.rms * 0.02f;
-        if (eng->noise_floor < 0.0005f) eng->noise_floor = 0.0005f;
+        if (eng->noise_floor < 0.0002f) eng->noise_floor = 0.0002f;
     }
 
     eng->last_freq_hz = f.peak_hz;
