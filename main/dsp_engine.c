@@ -43,6 +43,23 @@ static const earshot_pattern_info_t k_pattern_table[EARSHOT_PAT_COUNT] = {
     [EARSHOT_PAT_CUSTOM]      = { EARSHOT_PAT_CUSTOM,      "custom",        "Custom",            false, true,  NULL },
 };
 
+typedef struct {
+    int bin_lo;   /* inclusive FFT bin for tonal peak search (62.5 Hz/bin) */
+    int bin_hi;
+} dsp_band_profile_t;
+
+/* Per-detector tonal search bands: narrow alarms ignore <2.6 kHz speech/HVAC/washer noise. */
+static const dsp_band_profile_t k_band_profiles[EARSHOT_PAT_COUNT] = {
+    [EARSHOT_PAT_SMOKE]       = { 43, 61 },  /* 2687 .. 3812 Hz (UL 217 T3 piezo alarms) */
+    [EARSHOT_PAT_CO]          = { 43, 61 },  /* 2687 .. 3812 Hz (UL 2034 T4 piezo alarms) */
+    [EARSHOT_PAT_DOORBELL]    = {  7, 88 },  /*  437 .. 5500 Hz (keeps doorbell overtones at low SNR) */
+    [EARSHOT_PAT_LG_CHIME]    = {  7, 88 },  /*  437 .. 5500 Hz */
+    [EARSHOT_PAT_SAMSUNG]     = {  7, 88 },  /*  437 .. 5500 Hz */
+    [EARSHOT_PAT_GLASS_BREAK] = {  7, 88 },  /* uses full event band 7..127 */
+    [EARSHOT_PAT_DOG_BARK]    = {  7, 88 },  /* uses full event band 7..127 */
+    [EARSHOT_PAT_CUSTOM]      = {  7, 88 },  /*  437 .. 5500 Hz */
+};
+
 static bool  s_tables_ready = false;
 static float s_hann[DSP_FRAME_SAMPLES];
 static float s_fft_re[DSP_FRAME_SAMPLES];
@@ -214,9 +231,12 @@ void dsp_engine_cancel_learn(dsp_engine_t *eng)
     dsp_engine_reset_detectors(eng);
 }
 
-void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
+static void dsp_analyze_frame_band(const int16_t *pcm, size_t n, dsp_frame_features_t *out,
+                                   int bin_lo, int bin_hi)
 {
     ensure_fft_tables();
+    if (bin_lo < 7) bin_lo = 7;
+    if (bin_hi > 88) bin_hi = 88;
     double sum = 0.0;
     for (size_t i = 0; i < n; i++) {
         sum += (double)pcm[i];
@@ -252,11 +272,11 @@ void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
 
     fft_256(s_fft_re, s_fft_im);
 
-    /* Search 437 Hz .. 5500 Hz (bins 7 .. 88 at 62.5 Hz/bin) */
+    /* Search pattern-specific tonal band (62.5 Hz/bin) */
     double best_power = 0.0;
     double sum_bin_power = 1e-12;
-    int best_bin = 7;
-    for (int b = 7; b <= 88; b++) {
+    int best_bin = bin_lo;
+    for (int b = bin_lo; b <= bin_hi; b++) {
         double p = (double)s_fft_re[b] * (double)s_fft_re[b] +
                    (double)s_fft_im[b] * (double)s_fft_im[b];
         sum_bin_power += p;
@@ -265,11 +285,11 @@ void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
             best_bin = b;
         }
     }
-    double avg_bin_power = sum_bin_power / (double)(88 - 7 + 1);
+    double avg_bin_power = sum_bin_power / (double)(bin_hi - bin_lo + 1);
 
     /* Log-magnitude parabolic interpolation (exact for Hann-windowed sinusoids) */
     float interp_bin = (float)best_bin;
-    if (best_bin > 7 && best_bin < 88) {
+    if (best_bin > bin_lo && best_bin < bin_hi) {
         float pL = s_fft_re[best_bin - 1] * s_fft_re[best_bin - 1] +
                    s_fft_im[best_bin - 1] * s_fft_im[best_bin - 1] + 1e-12f;
         float pC = (float)best_power + 1e-12f;
@@ -284,23 +304,18 @@ void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
     }
 
     out->peak_hz = (uint16_t)(interp_bin * ((float)DSP_SAMPLE_RATE_HZ / (float)DSP_FRAME_SAMPLES) + 0.5f);
-    /* tonal_db: peak vs the band outside its own Hann main lobe (+/-2 bins). snr_db, against
-     * the whole-band mean, tops out at 10*log10(82/1.5) = 17.4 dB for a perfectly clean sine,
-     * so a 14 dB tone gate on it sat 3 dB under the ceiling and a chime's own partials pushed
-     * real notes below it. */
     double lobe_power = 0.0;
     int lobe_bins = 0;
     for (int b = best_bin - 2; b <= best_bin + 2; b++) {
-        if (b < 7 || b > 88) continue;
+        if (b < bin_lo || b > bin_hi) continue;
         lobe_power += (double)s_fft_re[b] * (double)s_fft_re[b] + (double)s_fft_im[b] * (double)s_fft_im[b];
         lobe_bins++;
     }
-    double rest_power = (sum_bin_power - lobe_power) / (double)((88 - 7 + 1) - lobe_bins);
+    int rest_bins = (bin_hi - bin_lo + 1) - lobe_bins;
+    double rest_power = (sum_bin_power - lobe_power) / (double)(rest_bins > 1 ? rest_bins : 1);
     out->tonal_db = (float)(10.0 * log10((best_power + 1e-12) / (rest_power + 1e-12)));
     out->snr_db = (float)(10.0 * log10((best_power + 1e-12) / (avg_bin_power + 1e-12)));
-    /* A maximum on a search-band edge is a sloped spectrum (rumble tail, hiss), not a resolved
-     * peak: it has no neighbour on one side to confirm it. No pattern needs 437 or 5500 Hz. */
-    if (best_bin == 7 || best_bin == 88) {
+    if (best_bin == bin_lo || best_bin == bin_hi) {
         out->snr_db = 0.0f;
         out->tonal_db = 0.0f;
     }
@@ -343,6 +358,11 @@ void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
     }
     out->harmonicity = best_h;
     out->f0_hz = best_f0;
+}
+
+void dsp_analyze_frame(const int16_t *pcm, size_t n, dsp_frame_features_t *out)
+{
+    dsp_analyze_frame_band(pcm, n, out, 7, 88);
 }
 
 static void finalize_learn(dsp_engine_t *eng, dsp_frame_result_t *res)
@@ -652,7 +672,12 @@ void dsp_engine_process_frame(dsp_engine_t *eng, const int16_t *pcm_in, uint32_t
     }
 
     dsp_frame_features_t f = {0};
-    dsp_analyze_frame(pcm, DSP_FRAME_SAMPLES, &f);
+    int bin_lo = 7, bin_hi = 88;
+    if (!eng->learning && eng->active_pattern >= 0 && eng->active_pattern < EARSHOT_PAT_COUNT) {
+        bin_lo = k_band_profiles[eng->active_pattern].bin_lo;
+        bin_hi = k_band_profiles[eng->active_pattern].bin_hi;
+    }
+    dsp_analyze_frame_band(pcm, DSP_FRAME_SAMPLES, &f, bin_lo, bin_hi);
     if (feat_out) *feat_out = f;
 
     /* Adaptive noise floor tracks quiet non-tonal frames only */
