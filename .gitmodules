@@ -1,0 +1,3 @@
+[submodule "recovery/components/minaptic-recovery"]
+	path = recovery/components/minaptic-recovery
+	url = https://github.com/minaptic/minaptic-recovery.git
