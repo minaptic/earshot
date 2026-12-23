@@ -22,6 +22,9 @@ static const char *TAG = "RECOVERY";
 #define PIN_BUTTON         GPIO_NUM_19   /* hold 3 s: boot the main app */
 #define XIAO_RF_SW_EN_GPIO GPIO_NUM_3    /* active LOW: enable the RF switch */
 #define XIAO_ANT_SEL_GPIO  GPIO_NUM_14   /* LOW: onboard ceramic antenna */
+#define RECOVERY_IDLE_TIMEOUT_MS (5 * 60 * 1000)
+
+static volatile bool s_ota_in_progress = false;
 
 static const char *INDEX_HTML =
     "<!DOCTYPE html><html><head><meta charset='utf-8'>"
@@ -95,21 +98,26 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
+    s_ota_in_progress = true;
     int remaining = req->content_len;
+    int timeouts = 0;
     while (remaining > 0) {
         int to_read = remaining > 4096 ? 4096 : remaining;
         int received = httpd_req_recv(req, buf, to_read);
         if (received <= 0) {
-            if (received == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (received == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3) {
                 continue;
             }
+            s_ota_in_progress = false;
             free(buf);
             esp_ota_abort(ota_handle);
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Receive failed");
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Receive timed out");
             return ESP_FAIL;
         }
+        timeouts = 0;
         err = esp_ota_write(ota_handle, buf, received);
         if (err != ESP_OK) {
+            s_ota_in_progress = false;
             free(buf);
             esp_ota_abort(ota_handle);
             httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA write failed");
@@ -117,6 +125,7 @@ static esp_err_t ota_post_handler(httpd_req_t *req)
         }
         remaining -= received;
     }
+    s_ota_in_progress = false;
     free(buf);
 
     err = esp_ota_end(ota_handle);
@@ -163,6 +172,7 @@ static void start_http_server(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 6144;
+    config.lru_purge_enable = true;
     httpd_handle_t server = NULL;
     if (httpd_start(&server, &config) == ESP_OK) {
         httpd_uri_t root = {.uri = "/", .method = HTTP_GET, .handler = root_get_handler};
@@ -237,7 +247,24 @@ void app_main(void)
     start_http_server();
 
     int hold_ms = 0;
+    int idle_ms = 0;
     while (1) {
+        if (s_ota_in_progress) {
+            idle_ms = 0;
+        } else {
+            idle_ms += 500;
+            if (idle_ms >= RECOVERY_IDLE_TIMEOUT_MS) {
+                const esp_partition_t *ota0 = esp_partition_find_first(
+                    ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, NULL);
+                esp_app_desc_t desc = {0};
+                if (ota0 && esp_ota_get_partition_description(ota0, &desc) == ESP_OK) {
+                    ESP_LOGW(TAG, "Recovery idle timeout (5 min) — rebooting into ota_0");
+                    esp_ota_set_boot_partition(ota0);
+                    esp_restart();
+                }
+                idle_ms = 0;
+            }
+        }
 
         if (gpio_get_level(PIN_BUTTON) == 0) {
             hold_ms += 500;
