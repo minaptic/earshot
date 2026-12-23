@@ -130,6 +130,7 @@ static void dsp_task(void *arg)
             if (s_dump_frames == 0) {
                 const char end_msg[] = "PCM:END\n";
                 usb_serial_jtag_write_bytes(end_msg, sizeof(end_msg) - 1, pdMS_TO_TICKS(5));
+                esp_log_level_set("*", ESP_LOG_INFO);
             }
         }
 
@@ -366,6 +367,9 @@ void audio_dsp_mute_ms(uint32_t ms)
 
 void audio_dsp_dump_pcm(uint16_t frames)
 {
+    if (frames > 0) {
+        esp_log_level_set("*", ESP_LOG_NONE);
+    }
     s_dump_frames = frames;
 }
 

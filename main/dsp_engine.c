@@ -367,6 +367,22 @@ static void finalize_learn(dsp_engine_t *eng, dsp_frame_result_t *res)
     dsp_engine_reset_detectors(eng);
 }
 
+static bool melody_freq_matches(uint16_t freq, uint16_t exp_hz)
+{
+    /* Match fundamental or 2nd/sub-octave harmonic within +/-3.5%: piezo buzzers
+     * flip dominant harmonic across mic/enclosure responses (e.g. Samsung E6 1320 vs E7 2639 Hz). */
+    const uint16_t targets[3] = { exp_hz, (uint16_t)(exp_hz / 2), (uint16_t)(exp_hz * 2) };
+    for (int i = 0; i < 3; i++) {
+        uint16_t t = targets[i];
+        if (t < 400 || t > 7000) continue;
+        uint16_t tol = (uint16_t)((uint32_t)t * 35 / 1000);
+        if (tol < 45) tol = 45;
+        if (tol > 95) tol = 95;
+        if (abs((int)freq - (int)t) <= tol) return true;
+    }
+    return false;
+}
+
 static bool match_melody_note(dsp_engine_t *eng, const earshot_melody_t *mel,
                               uint16_t saved_freq, uint32_t orig_start_ms,
                               uint32_t end_ms, uint32_t dur_ms)
@@ -392,17 +408,12 @@ static bool match_melody_note(dsp_engine_t *eng, const earshot_melody_t *mel,
     uint32_t max_d = (exp_dur * 250) / 100 + 120;
     if (min_d < 60) min_d = 60;
 
-    /* 3.5% pitch tolerance (~65 Hz @ 1900 Hz): wider than jitter, narrower than 5.95% semitone */
-    uint16_t tol = (uint16_t)((uint32_t)exp_hz * 35 / 1000);
-    if (tol < 45) tol = 45;
-    if (tol > 95) tol = 95;
-
-    bool matched = (abs((int)saved_freq - (int)exp_hz) <= tol && dur_ms >= min_d && dur_ms <= max_d);
+    bool matched = (melody_freq_matches(saved_freq, exp_hz) && dur_ms >= min_d && dur_ms <= max_d);
     bool skip_matched = false;
     uint8_t max_skips = (ncount >= 6) ? 2 : (ncount >= 4 ? 1 : 0);
     if (!matched && max_skips > 0 && (idx + 1) < ncount && (eng->melody_match_hits + max_skips > idx)) {
         uint16_t next_hz = mel->note_hz[idx + 1] ? mel->note_hz[idx + 1] : mel->target_hz;
-        if (abs((int)saved_freq - (int)next_hz) <= tol && dur_ms >= 60) {
+        if (melody_freq_matches(saved_freq, next_hz) && dur_ms >= 60) {
             skip_matched = true;
         }
     }
@@ -420,11 +431,11 @@ static bool match_melody_note(dsp_engine_t *eng, const earshot_melody_t *mel,
         eng->melody_match_idx = idx;
     } else if (idx > 0) {
         uint16_t prev_hz = mel->note_hz[idx - 1] ? mel->note_hz[idx - 1] : mel->target_hz;
-        if (abs((int)saved_freq - (int)prev_hz) <= tol) {
+        if (melody_freq_matches(saved_freq, prev_hz)) {
             eng->melody_last_end_ms = end_ms;
         } else {
             uint16_t f0 = mel->note_hz[0] ? mel->note_hz[0] : mel->target_hz;
-            if (abs((int)saved_freq - (int)f0) <= tol) {
+            if (melody_freq_matches(saved_freq, f0)) {
                 eng->melody_match_idx = 1;
                 eng->melody_match_hits = 1;
                 eng->melody_last_end_ms = end_ms;

@@ -46,14 +46,19 @@ def default_port():
 
 def capture(ser, wav_path, alsa_dev, lead_s):
     """Trigger a 10 s dump, play the clip during it, return int16 samples heard."""
-    ser.reset_input_buffer()
-    ser.write(b"R\n")
-    ser.flush()
-    t0 = time.time()
-    while time.time() - t0 < 5:
-        # substring: device log lines (e.g. Zigbee retries) can share a line with the marker
-        if "PCM:BEGIN" in ser.readline().decode(errors="ignore"):
-            break
+    for _attempt in range(3):
+        ser.reset_input_buffer()
+        ser.write(b"R\n")
+        ser.flush()
+        t0 = time.time()
+        while time.time() - t0 < 3.0:
+            # substring: device log lines (e.g. Zigbee retries) can share a line with the marker
+            if "PCM:BEGIN" in ser.readline().decode(errors="ignore"):
+                break
+        else:
+            time.sleep(0.3)
+            continue
+        break
     else:
         raise RuntimeError("no PCM:BEGIN from device (is the `R` command in this firmware?)")
     time.sleep(lead_s)
