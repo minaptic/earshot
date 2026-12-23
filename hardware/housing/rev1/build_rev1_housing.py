@@ -684,7 +684,23 @@ def main():
     print(f"  Button rest gap: button_min_Z={btn_min_z:.3f} mm, SW1_top={meta['sw1_top']:.3f} mm -> rest_gap = {rest_gap:.3f} mm (spec >= 0.40 mm)")
     assert rest_gap >= 0.40 - 1e-6, f"Button rest gap {rest_gap:.3f} mm < 0.40 mm!"
 
-    print(f"\nExported: {front_stl}, {back_stl}, {button_stl}, {viewer_path}")
+    # =========================================================================
+    # Re-export final printable STLs in true right-handed 3D (mirror Y from
+    # KiCad's left-handed F.Cu coords) and print-ready flat orientation (Z=0).
+    # =========================================================================
+    def to_printable(m: m3d.Manifold, flip_x: bool = False) -> trimesh.Trimesh:
+        p = m.mirror([0.0, 1.0, 0.0])  # KiCad (X_right, Y_down, Z_front) -> 3D (X_right, Y_up, Z_front)
+        if flip_x:
+            p = p.rotate([180.0, 0.0, 0.0])  # Front cover: flat outer face down on Z=0
+        bb = p.bounding_box()
+        p = p.translate([-bb[0], -bb[1], -bb[2]])
+        return to_trimesh(p)
+
+    to_printable(front, flip_x=True).export(front_stl)
+    to_printable(back, flip_x=False).export(back_stl)
+    to_printable(button, flip_x=False).export(button_stl)
+
+    print(f"\nExported (right-handed, print-oriented): {front_stl}, {back_stl}, {button_stl}, {viewer_path}")
 
 
 if __name__ == "__main__":
