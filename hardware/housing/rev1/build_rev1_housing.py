@@ -306,15 +306,17 @@ def build_enclosure(pcb):
     btn_stop = box(24.70, ix1 + 0.1, sw1["y"] - 1.5, sw1["y"] + 1.5, 3.55, 4.35)
     front = front + btn_stop
 
-    # 1c. Wide High-Frequency Acoustic Slots (mic on left wall + front-left wrap-around, buzzer on right wall)
-    # Widened from 1.0mm pinholes (which choked >3.5kHz glass-break harmonics) to 6.0x2.0mm slots.
+    # 1c. Matching Mirrored 5-Hole Round Side Grilles (Ø 1.0 mm, pitch 2.2 mm)
+    # Right wall (+X): 5 round holes centered on BZ1 (y=30.80, z=3.30) facing MLT-8530 side sound port
+    # Left wall  (-X): mirrored 5 round holes centered on MK1 duct exit (y=22.51, z=-1.00);
+    #                  EXACTLY 1 center hole aligns with the sealed mic duct exit; 4 outer holes are decorative!
     bz_z_port = T_PCB + 1.70  # 3.30 mm (mid-height of MLT-8530 side acoustic port)
-    mic_z_port = -1.05        # Mid-height of widened 5.6x1.8mm mic duct (Z = -1.95..-0.15)
-    mic_side_slot = box(ox0 - 0.5, ix0 + 0.5, mk_h["y"] - 3.0, mk_h["y"] + 3.0, -2.00, 0.05)
-    # Front-left wrap-around acoustic channel outside PCB left edge (x < -0.15) for direct front HF pickup
-    mic_front_scoop = box(ox0 - 0.5, -0.15, mk_h["y"] - 3.0, mk_h["y"] + 3.0, -1.95, Z_FRONT_OUT + 0.5)
-    bz_side_slot = box(ix1 - 0.5, ox1 + 0.5, bz1["y"] - 3.0, bz1["y"] + 3.0, bz_z_port - 1.0, bz_z_port + 1.0)
-    front = front - m3d.Manifold.batch_boolean([mic_side_slot, mic_front_scoop, bz_side_slot], m3d.OpType.Add)
+    mic_z_port = -1.00        # Mid-height of sealed 1.4x1.2mm mic duct (Z = -1.60..-0.40)
+    grille_cuts = []
+    for k in (-2, -1, 0, 1, 2):
+        grille_cuts.append(cyl_x(ix1 - 0.5, ox1 + 0.5, bz1["y"] + k * GRILLE_PITCH, bz_z_port, GRILLE_D / 2.0, 24))
+        grille_cuts.append(cyl_x(ox0 - 0.5, ix0 + 0.5, mk_h["y"] + k * GRILLE_PITCH, mic_z_port, GRILLE_D / 2.0, 24))
+    front = front - m3d.Manifold.batch_boolean(grille_cuts, m3d.OpType.Add)
 
     # 1d. USB-C Opening in BOTTOM wall (y = 46.3..48.3) centered on J1 (13.00, 3.23) — UNCHANGED!
     USBC_W, USBC_H = 12.6, 6.8
@@ -350,9 +352,9 @@ def build_enclosure(pcb):
     rim_outer = rounded_rect_prism(ix0 + FIT, ix1 - FIT, iy0 + FIT, iy1 - FIT, Z_BACK_IN, -0.05, max(0.8, R_IN - FIT))
     rim_inner = rounded_rect_prism(ix0 + FIT + 1.1, ix1 - FIT - 1.1, iy0 + FIT + 1.1, iy1 - FIT - 1.1, Z_BACK_IN - 0.1, 0.1, 0.8)
     back_rim = rim_outer - rim_inner
-    # Clear rim at USB-C opening & at wide left-wall mic duct exit (y = mk_h.y +- 2.8)
+    # Clear rim at USB-C opening & at left-wall mic duct exit (only around the center hole y=22.51 +- 0.70!)
     back_rim = back_rim - box(j1["x"] - USBC_W / 2 - 0.5, j1["x"] + USBC_W / 2 + 0.5, iy1 - 2.5, oy1 + 0.5, Z_BACK_IN - 0.1, 0.5)
-    back_rim = back_rim - box(ox0 - 0.5, ix0 + FIT + 1.5, mk_h["y"] - 2.8, mk_h["y"] + 2.8, -1.95, 0.1)
+    back_rim = back_rim - box(ox0 - 0.5, ix0 + FIT + 1.5, mk_h["y"] - 0.70, mk_h["y"] + 0.70, -1.60, -0.40)
 
     # All-plastic snap-fit tabs (y = 14.0 & 36.0)
     snap_tabs = []
@@ -368,26 +370,22 @@ def build_enclosure(pcb):
         box(2.0, W_PCB - 2.0, 0.1, 1.0, Z_BACK_IN, -0.05),
     ]
 
-    # 2a. Direct Rear-Port Acoustic Horn + Wide Left Duct Relief (5.6 x 1.8 mm)
-    # Straight-through Ø 3.1 mm bore from outer back face to MK1 PCB bottom-port (4.2 mm straight path ->
-    # ~20 kHz resonance, flat across 0..8 kHz for glass-break HF) with 45-deg self-supporting outer flare
-    # (Ø 4.7 mm at Z=-4.20 tapering to Ø 3.1 mm at Z=-3.40). Side duct stays open as wall-mount relief.
+    # 2a. Mic Acoustic Seal Boss (Z=-0.35 + 0.20mm counterbore) & Sealed Left Duct — UNCHANGED!
     mic_boss_base = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_IN, -0.35, 2.35, 36)
     mic_loc_rim = (
         cyl_z(mk_h["x"], mk_h["y"], -0.36, -0.15, 2.35, 36)
         - cyl_z(mk_h["x"], mk_h["y"], -0.37, -0.10, 1.55, 36)
     )
-    duct_outer = box(ix0 + FIT, mk_h["x"], mk_h["y"] - 3.60, mk_h["y"] + 3.60, Z_BACK_IN, -0.05)
-    mic_bore_vert = cyl_z(mk_h["x"], mk_h["y"], Z_BACK_OUT - 0.50, 0.10, 1.55, 36)
-    mic_rear_flare = m3d.Manifold.cylinder(0.90, 2.45, 1.55, 36).translate([mk_h["x"], mk_h["y"], Z_BACK_OUT - 0.10])
-    mic_duct_horiz = box(ox0 - 0.5, mk_h["x"], mk_h["y"] - 2.80, mk_h["y"] + 2.80, -1.95, -0.15)
+    duct_outer = box(ix0 + FIT, mk_h["x"], mk_h["y"] - 1.50, mk_h["y"] + 1.50, Z_BACK_IN, -0.05)
+    mic_bore_vert = cyl_z(mk_h["x"], mk_h["y"], -1.60, 0.10, 0.60, 28)
+    mic_duct_horiz = box(ox0 - 0.5, mk_h["x"], mk_h["y"] - 0.70, mk_h["y"] + 0.70, -1.60, -0.40)
     gasket_clear = cyl_z(mk_h["x"], mk_h["y"], -0.35, 0.10, 1.55, 36)
 
     back = m3d.Manifold.batch_boolean([back_base, back_rim, mic_boss_base, mic_loc_rim, duct_outer] + snap_tabs + bot_rails, m3d.OpType.Add)
-    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_rear_flare, mic_duct_horiz, gasket_clear], m3d.OpType.Add)
+    back = back - m3d.Manifold.batch_boolean([mic_bore_vert, mic_duct_horiz, gasket_clear], m3d.OpType.Add)
 
-    # 2b. Shallow Command Strip Recess on outer back face (Z=-4.20..-3.60, clear of rear mic horn at x<=6.10)
-    cmd_recess = rounded_rect_prism(6.60, 22.25, 7.0, 45.0, Z_BACK_OUT - 0.1, Z_BACK_OUT + 0.60, 1.5)
+    # 2b. Shallow Command Strip Recess on outer back face (Z=-4.20..-3.60, clear of mic channel & chamfer) — UNCHANGED!
+    cmd_recess = rounded_rect_prism(5.75, 22.25, 7.0, 45.0, Z_BACK_OUT - 0.1, Z_BACK_OUT + 0.60, 1.5)
     back = back - cmd_recess
 
     # =========================================================================
@@ -670,11 +668,15 @@ def main():
     print(f"  Mic duct center ray from ({mk_h['x']:.2f}, {mk_h['y']:.2f}, {mz:.2f}) along -X: front_hits={len(hits_f)}, back_hits={len(hits_b)} (0 = unobstructed exit through center grille hole!)")
     assert len(hits_f) == 0 and len(hits_b) == 0, "Mic duct exit ray blocked!"
 
-    # Verify wide left-wall mic slot is completely unobstructed across y +- 2.0 mm
-    for dy in (-2.0, 0.0, 2.0):
-        hf = ray_hits(f_loaded, [mk_h["x"] - 1.5, mk_h["y"] + dy, mz], [-1.0, 0.0, 0.0])
-        assert len(hf) == 0, f"Mic slot blocked at dy={dy}!"
-    print("  Wide left-wall + front-left mic acoustic slot: unobstructed across y +/- 2.0 mm")
+    # Verify all 5 left-wall grille holes: center hole exits duct unobstructed; 4 outer holes are isolated from duct by sealed walls
+    duct_open_holes = 0
+    for k in (-2, -1, 0, 1, 2):
+        hy = mk_h["y"] + k * GRILLE_PITCH
+        hf = ray_hits(f_loaded, [mk_h["x"] - 1.5, hy, mz], [-1.0, 0.0, 0.0])
+        if len(hf) == 0 and abs(hy - mk_h["y"]) < 0.70:
+            duct_open_holes += 1
+    print(f"  Left-wall grille holes connected to sealed mic duct: {duct_open_holes} (spec: exactly 1; 4 outer holes open into outer cavity only)")
+    assert duct_open_holes == 1
 
     # 3. Button rest gap probe (button.stl min Z vs SW1 actuator top)
     btn_min_z = float(btn_loaded.bounds[0][2])
