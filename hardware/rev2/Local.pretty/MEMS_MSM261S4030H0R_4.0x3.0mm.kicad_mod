@@ -1,0 +1,12 @@
+(footprint "MEMS_MSM261S4030H0R_4.0x3.0mm"
+  (version 20241229) (generator "earshot-rev2-gen") (layer "F.Cu") (attr smd)
+  (fp_rect (start -2.0 -1.5) (end 2.0 1.5) (stroke (width 0.12) (type solid)) (fill none) (layer "F.Fab"))
+  (pad "1" smd rect (at -1.55 -0.975) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "2" smd rect (at -1.55 -0.325) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "3" smd rect (at -1.55  0.325) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "4" smd rect (at -1.55  0.975) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "5" smd rect (at  1.55  0.975) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "6" smd rect (at  1.55  0.325) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "7" smd rect (at  1.55 -0.325) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "8" smd rect (at  1.55 -0.975) (size 0.70 0.55) (layers "F.Cu" "F.Paste" "F.Mask"))
+)

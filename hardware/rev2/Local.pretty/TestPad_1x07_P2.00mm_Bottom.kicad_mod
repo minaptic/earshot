@@ -1,0 +1,10 @@
+(footprint "TestPad_1x07_P2.00mm_Bottom"
+  (version 20241229) (generator "earshot-rev2-gen") (layer "B.Cu") (attr smd exclude_from_pos_files exclude_from_bom)
+  (pad "1" smd circle (at -6.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "2" smd circle (at -4.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "3" smd circle (at -2.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "4" smd circle (at 0.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "5" smd circle (at 2.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "6" smd circle (at 4.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+  (pad "7" smd circle (at 6.00 0) (size 1.20 1.20) (layers "B.Cu" "B.Mask"))
+)
